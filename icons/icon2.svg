@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <!-- Background gradient: sunset pink-orange-purple -->
+    <linearGradient id="bg2" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff6a88"/>
+      <stop offset="0.5" stop-color="#d65cf5"/>
+      <stop offset="1" stop-color="#6c5ce7"/>
+    </linearGradient>
+    <!-- Sky gradient inside frame -->
+    <linearGradient id="sky2" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffd86b"/>
+      <stop offset="0.5" stop-color="#ff9a6b"/>
+      <stop offset="1" stop-color="#ff6a88"/>
+    </linearGradient>
+    <!-- Frame shine -->
+    <linearGradient id="frame2" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#f0eaff"/>
+    </linearGradient>
+    <!-- Sparkle gold -->
+    <linearGradient id="spark2" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff6a8"/>
+      <stop offset="1" stop-color="#ffd23f"/>
+    </linearGradient>
+    <filter id="soft2" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="3"/>
+    </filter>
+  </defs>
+
+  <!-- Background -->
+  <rect width="256" height="256" rx="58" fill="url(#bg2)"/>
+  <rect x="3" y="3" width="250" height="250" rx="55" fill="none" stroke="#ffffff" stroke-opacity="0.15" stroke-width="2"/>
+
+  <!-- Picture frame -->
+  <g transform="translate(128 138)">
+    <!-- shadow -->
+    <rect x="-66" y="-58" width="132" height="108" rx="14" fill="#000000" opacity="0.18" filter="url(#soft2)"/>
+    <!-- frame -->
+    <rect x="-68" y="-60" width="136" height="108" rx="14" fill="url(#frame2)"/>
+    <!-- inner screen -->
+    <rect x="-56" y="-48" width="112" height="84" rx="6" fill="url(#sky2)"/>
+    <!-- sun -->
+    <circle cx="28" cy="-24" r="14" fill="#fff4c2" opacity="0.95"/>
+    <!-- mountains -->
+    <path d="M -56,36 L -22,-2 L 2,22 L 28,-12 L 56,36 Z" fill="#6c3d9e" opacity="0.92"/>
+    <path d="M -56,36 L -34,14 L -14,36 Z" fill="#8e54c9" opacity="0.8"/>
+    <!-- frame highlight -->
+    <rect x="-68" y="-60" width="136" height="108" rx="14" fill="none" stroke="#ffffff" stroke-opacity="0.6" stroke-width="1.5"/>
+  </g>
+
+  <!-- Sparkles (AI magic) -->
+  <g>
+    <!-- big sparkle top-right -->
+    <path d="M 198,52 C 202,44 205,41 213,37 C 205,33 202,30 198,22 C 194,30 191,33 183,37 C 191,41 194,44 198,52 Z" fill="url(#spark2)"/>
+    <circle cx="183" cy="37" r="3" fill="#fff6a8"/>
+    <!-- small sparkle top-left -->
+    <path d="M 60,64 C 62,59 63.5,57.5 68,55 C 63.5,52.5 62,51 60,46 C 58,51 56.5,52.5 52,55 C 56.5,57.5 58,59 60,64 Z" fill="#ffffff" opacity="0.95"/>
+    <!-- tiny sparkle -->
+    <path d="M 172,96 C 173.5,92 174.5,91 178,89 C 174.5,87 173.5,86 172,82 C 170.5,86 169.5,87 166,89 C 169.5,91 170.5,92 172,96 Z" fill="#fff6a8"/>
+  </g>
+</svg>

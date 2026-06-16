@@ -1,0 +1,17 @@
+{
+  "name": "wanxiang-image-studio",
+  "version": "1.0.0",
+  "description": "万相大模型图片生成与编辑交互界面",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.0",
+    "multer": "^1.4.5-lts.1",
+    "node-fetch": "^2.7.0",
+    "png-to-ico": "^3.0.1",
+    "sharp": "^0.35.1"
+  }
+}

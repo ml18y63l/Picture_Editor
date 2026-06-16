@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>选择图标 - 我的图片工作台</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: radial-gradient(circle at 30% 20%, #2a2d52 0%, #13141f 60%);
+    color: #e1e2e8;
+    min-height: 100vh;
+    padding: 50px 20px;
+  }
+  .container { max-width: 1200px; margin: 0 auto; }
+  h1 {
+    text-align: center;
+    font-size: 30px;
+    font-weight: 700;
+    margin-bottom: 8px;
+    background: linear-gradient(135deg, #a29bfe, #00cec9);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .subtitle {
+    text-align: center;
+    color: #9395a5;
+    margin-bottom: 50px;
+    font-size: 15px;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 30px;
+    margin-bottom: 40px;
+  }
+  @media (max-width: 800px) { .grid { grid-template-columns: 1fr; } }
+
+  .card {
+    background: rgba(36, 37, 58, 0.6);
+    border: 2px solid #2e3047;
+    border-radius: 24px;
+    padding: 36px 24px 28px;
+    text-align: center;
+    transition: .3s;
+    backdrop-filter: blur(10px);
+  }
+  .card:hover {
+    border-color: #6c5ce7;
+    transform: translateY(-6px);
+    box-shadow: 0 20px 50px rgba(108,92,231,.25);
+  }
+  .icon-big {
+    width: 160px; height: 160px;
+    margin: 0 auto 24px;
+    display: block;
+    filter: drop-shadow(0 12px 30px rgba(0,0,0,.4));
+  }
+  .icon-name {
+    font-size: 19px;
+    font-weight: 600;
+    margin-bottom: 6px;
+  }
+  .icon-desc {
+    font-size: 13px;
+    color: #9395a5;
+    margin-bottom: 22px;
+    line-height: 1.6;
+  }
+  .sizes {
+    display: flex;
+    justify-content: center;
+    align-items: flex-end;
+    gap: 14px;
+    padding: 20px 0;
+    border-top: 1px solid #2e3047;
+    margin-bottom: 22px;
+  }
+  .size-item { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .size-item img { display: block; }
+  .size-item span { font-size: 11px; color: #9395a5; }
+  .choose-btn {
+    width: 100%;
+    padding: 14px;
+    background: linear-gradient(135deg, #6c5ce7, #7c6cf0);
+    color: #fff;
+    border: none;
+    border-radius: 12px;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: .2s;
+  }
+  .choose-btn:hover { box-shadow: 0 6px 20px rgba(108,92,231,.5); transform: translateY(-1px); }
+  .footer-note {
+    text-align: center;
+    color: #6c6f85;
+    font-size: 13px;
+    margin-top: 20px;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>选择你喜欢的图标</h1>
+  <p class="subtitle">「我的图片工作台」桌面图标 · 共三款设计，点击下方按钮应用</p>
+
+  <div class="grid">
+    <!-- Icon 1 -->
+    <div class="card">
+      <img class="icon-big" src="icon1_preview.png" alt="光圈镜头">
+      <div class="icon-name">① 光圈镜头</div>
+      <div class="icon-desc">深邃紫调 · 六叶光圈<br>专业摄影质感</div>
+      <div class="sizes">
+        <div class="size-item"><img src="icon1.svg" width="48" height="48"><span>48px</span></div>
+        <div class="size-item"><img src="icon1.svg" width="32" height="32"><span>32px</span></div>
+        <div class="size-item"><img src="icon1.svg" width="16" height="16"><span>16px</span></div>
+      </div>
+      <button class="choose-btn" onclick="choose(1)">使用这款</button>
+    </div>
+
+    <!-- Icon 2 -->
+    <div class="card">
+      <img class="icon-big" src="icon2_preview.png" alt="魔法画框">
+      <div class="icon-name">② 魔法画框</div>
+      <div class="icon-desc">晚霞渐变 · 魔法星辉<br>AI 生成魔法感</div>
+      <div class="sizes">
+        <div class="size-item"><img src="icon2.svg" width="48" height="48"><span>48px</span></div>
+        <div class="size-item"><img src="icon2.svg" width="32" height="32"><span>32px</span></div>
+        <div class="size-item"><img src="icon2.svg" width="16" height="16"><span>16px</span></div>
+      </div>
+      <button class="choose-btn" onclick="choose(2)">使用这款</button>
+    </div>
+
+    <!-- Icon 3 -->
+    <div class="card">
+      <img class="icon-big" src="icon3_preview.png" alt="创意调色盘">
+      <div class="icon-name">③ 创意调色盘</div>
+      <div class="icon-desc">青紫渐变 · 调色画笔<br>创作编辑活力感</div>
+      <div class="sizes">
+        <div class="size-item"><img src="icon3.svg" width="48" height="48"><span>48px</span></div>
+        <div class="size-item"><img src="icon3.svg" width="32" height="32"><span>32px</span></div>
+        <div class="size-item"><img src="icon3.svg" width="16" height="16"><span>16px</span></div>
+      </div>
+      <button class="choose-btn" onclick="choose(3)">使用这款</button>
+    </div>
+  </div>
+
+  <p class="footer-note">提示：三款图标均为多分辨率 ICO（256/128/64/48/32/24/16px），在各尺寸下都清晰</p>
+</div>
+
+<script>
+  function choose(n) {
+    if (confirm('确认使用图标 ' + n + ' 作为桌面图标？\n点击确定后将自动应用到桌面快捷方式。')) {
+      alert('已记录你的选择：图标 ' + n + '\n\n请回到对话告诉我「使用图标' + n + '」，我会立即应用到桌面快捷方式。');
+    }
+  }
+</script>
+</body>
+</html>

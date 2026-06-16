@@ -1,0 +1,1184 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>图片工作台</title>
+  <style>
+    /* ===== Reset & Base ===== */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #0f1117;
+      --bg2:       #1a1b26;
+      --bg3:       #24253a;
+      --border:    #2e3047;
+      --text:      #e1e2e8;
+      --text2:     #9395a5;
+      --accent:    #6c5ce7;
+      --accent2:   #a29bfe;
+      --success:   #00cec9;
+      --danger:    #ff6b6b;
+      --warn:      #feca57;
+      --radius:    12px;
+      --shadow:    0 8px 32px rgba(0,0,0,.35);
+      --header-bg: var(--bg2);
+      --placeholder-opacity: .6;
+    }
+
+    /* ===== Light Theme ===== */
+    :root[data-theme="light"] {
+      --bg:        #f4f5fa;
+      --bg2:       #ffffff;
+      --bg3:       #eceef6;
+      --border:    #e0e2ee;
+      --text:      #1f2233;
+      --text2:     #6b6f85;
+      --accent:    #6c5ce7;
+      --accent2:   #8a7df0;
+      --success:   #00b5ad;
+      --danger:    #ef5350;
+      --warn:      #f0a020;
+      --shadow:    0 8px 28px rgba(60,60,120,.12);
+      --placeholder-opacity: .5;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      min-height: 100vh;
+    }
+
+    /* ===== Layout ===== */
+    .app {
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+    }
+
+    header {
+      background: var(--bg2);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: 1px;
+    }
+    .logo svg { width: 28px; height: 28px; }
+    .logo span { background: linear-gradient(135deg, var(--accent), var(--accent2)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+
+    .api-status {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: var(--text2);
+    }
+    .api-dot {
+      width: 8px; height: 8px; border-radius: 50%;
+    }
+    .api-dot.ok   { background: var(--success); box-shadow: 0 0 6px var(--success); }
+    .api-dot.fail { background: var(--danger);  box-shadow: 0 0 6px var(--danger); }
+
+    .api-key-btn {
+      background: var(--bg3);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 6px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 13px;
+      transition: .2s;
+    }
+    .api-key-btn:hover { background: var(--accent); border-color: var(--accent); }
+
+    /* Theme toggle button */
+    .theme-toggle {
+      background: var(--bg3);
+      border: 1px solid var(--border);
+      color: var(--text);
+      width: 38px;
+      height: 38px;
+      border-radius: 8px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: .2s;
+      flex-shrink: 0;
+    }
+    .theme-toggle:hover { background: var(--accent); border-color: var(--accent); }
+    .theme-toggle:hover svg { color: #fff; }
+    .theme-toggle svg {
+      width: 20px; height: 20px;
+      color: var(--text2);
+      transition: .2s;
+    }
+    .theme-toggle svg.icon-moon { display: none; }
+    :root[data-theme="light"] .theme-toggle svg.icon-sun  { display: none; }
+    :root[data-theme="light"] .theme-toggle svg.icon-moon { display: block; }
+    :root[data-theme="light"] .theme-toggle svg { color: var(--warn); }
+
+    main {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0;
+      max-width: 1600px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    @media (max-width: 1024px) {
+      main { grid-template-columns: 1fr; }
+    }
+
+    /* ===== Panel ===== */
+    .panel {
+      padding: 28px;
+      overflow-y: auto;
+      max-height: calc(100vh - 58px);
+    }
+    .panel-left  { border-right: 1px solid var(--border); }
+    .panel-title {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text2);
+      text-transform: uppercase;
+      letter-spacing: 2px;
+      margin-bottom: 20px;
+    }
+
+    /* ===== Mode Tabs ===== */
+    .mode-tabs {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 24px;
+      background: var(--bg2);
+      padding: 4px;
+      border-radius: 10px;
+    }
+    .mode-tab {
+      flex: 1;
+      padding: 10px 12px;
+      text-align: center;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text2);
+      transition: .25s;
+      border: none;
+      background: transparent;
+    }
+    .mode-tab:hover { color: var(--text); background: var(--bg3); }
+    .mode-tab.active {
+      background: var(--accent);
+      color: #fff;
+      box-shadow: 0 2px 12px rgba(108,92,231,.4);
+    }
+
+    /* ===== Form Sections ===== */
+    .form-section {
+      margin-bottom: 22px;
+    }
+    .form-label {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text2);
+      margin-bottom: 8px;
+    }
+
+    /* Textarea */
+    textarea {
+      width: 100%;
+      min-height: 100px;
+      padding: 14px;
+      background: var(--bg2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      color: var(--text);
+      font-size: 14px;
+      resize: vertical;
+      transition: .2s;
+      font-family: inherit;
+    }
+    textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(108,92,231,.15);
+    }
+    textarea::placeholder { color: var(--text2); opacity: .6; }
+
+    /* Image Upload Zone */
+    .upload-zone {
+      border: 2px dashed var(--border);
+      border-radius: var(--radius);
+      padding: 32px 20px;
+      text-align: center;
+      cursor: pointer;
+      transition: .3s;
+      position: relative;
+      background: var(--bg2);
+    }
+    .upload-zone:hover, .upload-zone.dragover {
+      border-color: var(--accent);
+      background: rgba(108,92,231,.06);
+    }
+    .upload-zone svg {
+      width: 40px; height: 40px;
+      color: var(--text2);
+      margin-bottom: 10px;
+    }
+    .upload-zone p {
+      font-size: 14px;
+      color: var(--text2);
+    }
+    .upload-zone .hint {
+      font-size: 12px;
+      margin-top: 6px;
+      opacity: .6;
+    }
+    .upload-zone input { display: none; }
+
+    /* Image Preview Grid */
+    .preview-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .preview-item {
+      width: 100px; height: 100px;
+      border-radius: 8px;
+      overflow: hidden;
+      position: relative;
+      border: 2px solid var(--border);
+      transition: .2s;
+    }
+    .preview-item:hover { border-color: var(--accent); }
+    .preview-item img {
+      width: 100%; height: 100%;
+      object-fit: cover;
+    }
+    .preview-item .remove-btn {
+      position: absolute;
+      top: 4px; right: 4px;
+      width: 22px; height: 22px;
+      border-radius: 50%;
+      background: rgba(255,107,107,.9);
+      color: #fff;
+      border: none;
+      cursor: pointer;
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      transition: .2s;
+    }
+    .preview-item:hover .remove-btn { opacity: 1; }
+
+    /* Select / Input */
+    select, input[type="number"], input[type="text"] {
+      width: 100%;
+      padding: 10px 14px;
+      background: var(--bg2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      font-size: 14px;
+      transition: .2s;
+      font-family: inherit;
+    }
+    select:focus, input:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(108,92,231,.15);
+    }
+    select option { background: var(--bg2); color: var(--text); }
+
+    /* Inline fields */
+    .inline-fields {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+    .inline-fields .field { display: flex; flex-direction: column; }
+
+    /* Checkbox */
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 14px;
+      color: var(--text2);
+    }
+    .checkbox-row input[type="checkbox"] {
+      width: 16px; height: 16px;
+      accent-color: var(--accent);
+    }
+
+    /* Generate Button */
+    .generate-btn {
+      width: 100%;
+      padding: 16px;
+      background: linear-gradient(135deg, var(--accent), #7c6cf0);
+      color: #fff;
+      border: none;
+      border-radius: var(--radius);
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: .3s;
+      letter-spacing: 1px;
+      position: relative;
+      overflow: hidden;
+    }
+    .generate-btn:hover:not(:disabled) {
+      transform: translateY(-1px);
+      box-shadow: 0 6px 24px rgba(108,92,231,.5);
+    }
+    .generate-btn:disabled {
+      opacity: .6;
+      cursor: not-allowed;
+    }
+    .generate-btn .spinner {
+      display: none;
+      width: 18px; height: 18px;
+      border: 2px solid rgba(255,255,255,.3);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin .8s linear infinite;
+      margin-right: 8px;
+    }
+    .generate-btn.loading .spinner { display: inline-block; }
+    .generate-btn.loading .btn-text { opacity: .8; }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ===== Result Panel ===== */
+    .result-area {
+      min-height: 300px;
+    }
+    .result-placeholder {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 400px;
+      color: var(--text2);
+      opacity: .5;
+    }
+    .result-placeholder svg { width: 80px; height: 80px; margin-bottom: 16px; }
+
+    .result-images {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 16px;
+      margin-top: 16px;
+    }
+    .result-card {
+      background: var(--bg2);
+      border-radius: var(--radius);
+      overflow: hidden;
+      border: 1px solid var(--border);
+      transition: .3s;
+    }
+    .result-card:hover {
+      border-color: var(--accent);
+      transform: translateY(-2px);
+      box-shadow: var(--shadow);
+    }
+    .result-card img {
+      width: 100%;
+      display: block;
+      cursor: pointer;
+    }
+    .result-card .card-footer {
+      padding: 10px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      color: var(--text2);
+    }
+    .result-card .download-btn {
+      padding: 4px 12px;
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: .2s;
+    }
+    .result-card .download-btn:hover { background: var(--accent2); }
+
+    .result-text {
+      margin-top: 16px;
+      padding: 16px;
+      background: var(--bg2);
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      font-size: 14px;
+      line-height: 1.8;
+      white-space: pre-wrap;
+    }
+
+    /* Status badge */
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 14px;
+      border-radius: 20px;
+      font-size: 13px;
+      font-weight: 500;
+    }
+    .status-badge.pending { background: rgba(254,202,87,.15); color: var(--warn); }
+    .status-badge.success { background: rgba(0,206,201,.15); color: var(--success); }
+    .status-badge.error   { background: rgba(255,107,107,.15); color: var(--danger); }
+
+    /* Progress */
+    .progress-bar {
+      width: 100%;
+      height: 4px;
+      background: var(--bg3);
+      border-radius: 2px;
+      overflow: hidden;
+      margin: 12px 0;
+    }
+    .progress-bar .fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--accent), var(--accent2));
+      border-radius: 2px;
+      animation: progress-pulse 2s ease-in-out infinite;
+      width: 30%;
+    }
+    @keyframes progress-pulse {
+      0% { transform: translateX(-100%); }
+      100% { transform: translateX(400%); }
+    }
+
+    /* ===== Modal ===== */
+    .modal-overlay {
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(0,0,0,.7);
+      backdrop-filter: blur(4px);
+      z-index: 1000;
+      display: none;
+      align-items: center;
+      justify-content: center;
+    }
+    .modal-overlay.active { display: flex; }
+
+    .modal {
+      background: var(--bg2);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 28px;
+      width: 90%;
+      max-width: 460px;
+      box-shadow: 0 24px 80px rgba(0,0,0,.5);
+    }
+    .modal h3 {
+      font-size: 18px;
+      margin-bottom: 16px;
+    }
+    .modal input[type="password"] {
+      width: 100%;
+      padding: 12px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      font-size: 14px;
+      margin-bottom: 16px;
+    }
+    .modal input:focus { outline: none; border-color: var(--accent); }
+    .modal-actions {
+      display: flex;
+      gap: 10px;
+      justify-content: flex-end;
+    }
+    .modal-actions button {
+      padding: 10px 20px;
+      border-radius: 8px;
+      border: none;
+      font-size: 14px;
+      cursor: pointer;
+      transition: .2s;
+    }
+    .btn-cancel { background: var(--bg3); color: var(--text); }
+    .btn-cancel:hover { background: var(--border); }
+    .btn-confirm { background: var(--accent); color: #fff; }
+    .btn-confirm:hover { background: var(--accent2); }
+
+    /* ===== Image Lightbox ===== */
+    .lightbox {
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(0,0,0,.9);
+      z-index: 2000;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      cursor: zoom-out;
+    }
+    .lightbox.active { display: flex; }
+    .lightbox img {
+      max-width: 95vw;
+      max-height: 95vh;
+      border-radius: 8px;
+    }
+
+    /* ===== Toast ===== */
+    .toast-container {
+      position: fixed;
+      top: 70px;
+      right: 20px;
+      z-index: 3000;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .toast {
+      padding: 12px 20px;
+      border-radius: 8px;
+      font-size: 14px;
+      animation: slideIn .3s ease-out;
+      max-width: 400px;
+      box-shadow: 0 4px 20px rgba(0,0,0,.4);
+    }
+    .toast.error   { background: var(--danger);  color: #fff; }
+    .toast.success { background: var(--success); color: #fff; }
+    .toast.info    { background: var(--accent);  color: #fff; }
+
+    @keyframes slideIn {
+      from { transform: translateX(100%); opacity: 0; }
+      to   { transform: translateX(0);    opacity: 1; }
+    }
+
+    /* ===== Footer ===== */
+    footer {
+      text-align: center;
+      padding: 12px;
+      font-size: 12px;
+      color: var(--text2);
+      opacity: .5;
+    }
+
+    /* ===== Scrollbar ===== */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--accent); }
+  </style>
+</head>
+<body>
+<div class="app">
+
+  <!-- ========== Header ========== -->
+  <header>
+    <div class="logo">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <rect x="3" y="3" width="18" height="18" rx="2"/>
+        <circle cx="8.5" cy="8.5" r="1.5"/>
+        <path d="M21 15l-5-5L5 21"/>
+      </svg>
+      <span>图片工作台</span>
+    </div>
+    <div class="api-status">
+      <div class="api-dot" id="apiDot"></div>
+      <span id="apiStatusText">检测中...</span>
+      <button class="theme-toggle" onclick="toggleTheme()" title="切换深色/明亮主题">
+        <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <circle cx="12" cy="12" r="4"/>
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+        </svg>
+        <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+        </svg>
+      </button>
+      <button class="api-key-btn" onclick="showApiKeyModal()">设置 API Key</button>
+    </div>
+  </header>
+
+  <!-- ========== Main ========== -->
+  <main>
+    <!-- Left: Controls -->
+    <div class="panel panel-left">
+
+      <!-- Mode Selection -->
+      <div class="form-section">
+        <label class="form-label">生成模式</label>
+        <div class="mode-tabs">
+          <button class="mode-tab active" data-mode="text2img">✨ 文生图</button>
+          <button class="mode-tab" data-mode="edit">🖼️ 图像编辑</button>
+          <button class="mode-tab" data-mode="sequential">🎬 组图生成</button>
+        </div>
+      </div>
+
+      <!-- Model Selection -->
+      <div class="form-section">
+        <label class="form-label">模型选择</label>
+        <select id="modelSelect">
+          <option value="wan2.7-image-pro">wan2.7-image-pro（专业版，支持4K）</option>
+          <option value="wan2.7-image">wan2.7-image（快速版）</option>
+          <option value="wan2.6-image">wan2.6-image（图文混排）</option>
+        </select>
+      </div>
+
+      <!-- Prompt -->
+      <div class="form-section">
+        <label class="form-label">提示词</label>
+        <textarea id="promptInput" placeholder="描述你想要生成的图片内容...&#10;例如：一间有着精致窗户的花店，漂亮的木质门，摆放着花朵" rows="4"></textarea>
+      </div>
+
+      <!-- Negative Prompt -->
+      <div class="form-section" id="negPromptSection" style="display:none;">
+        <label class="form-label">反向提示词（可选）</label>
+        <textarea id="negPromptInput" placeholder="描述不想在图片中出现的内容..." rows="2"></textarea>
+      </div>
+
+      <!-- Image Upload -->
+      <div class="form-section" id="uploadSection" style="display:none;">
+        <label class="form-label">上传参考图片 <span id="imgCountHint"></span></label>
+        <div class="upload-zone" id="uploadZone">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="17 8 12 3 7 8"/>
+            <line x1="12" y1="3" x2="12" y2="15"/>
+          </svg>
+          <p>点击或拖拽上传图片</p>
+          <p class="hint">支持 JPG / PNG / WEBP，最多 9 张，单张不超过 20MB</p>
+          <input type="file" id="fileInput" multiple accept="image/*">
+        </div>
+        <div class="preview-grid" id="previewGrid"></div>
+      </div>
+
+      <!-- Parameters -->
+      <div class="form-section">
+        <label class="form-label">参数设置</label>
+        <div class="inline-fields">
+          <div class="field">
+            <label class="form-label" style="font-size:12px;">分辨率</label>
+            <select id="sizeSelect">
+              <option value="1K">1K (1024×1024)</option>
+              <option value="2K" selected>2K (2048×2048)</option>
+              <option value="4K">4K (4096×4096) 仅文生图</option>
+              <option value="1280*1280">1280×1280</option>
+              <option value="1280*720">1280×720 (16:9)</option>
+              <option value="720*1280">720×1280 (9:16)</option>
+              <option value="1024*1024">1024×1024</option>
+              <option value="2048*2048">2048×2048</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="form-label" style="font-size:12px;">生成数量</label>
+            <select id="nSelect">
+              <option value="1" selected>1 张</option>
+              <option value="2">2 张</option>
+              <option value="3">3 张</option>
+              <option value="4">4 张</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="form-label" style="font-size:12px;">随机种子</label>
+            <input type="number" id="seedInput" placeholder="留空为随机" min="0" max="2147483647">
+          </div>
+        </div>
+      </div>
+
+      <!-- wan2.6 specific -->
+      <div class="form-section" id="wan26Options" style="display:none;">
+        <div class="inline-fields">
+          <div class="field">
+            <label class="form-label" style="font-size:12px;">图文混排模式</label>
+            <div class="checkbox-row">
+              <input type="checkbox" id="interleaveCheck">
+              <label for="interleaveCheck">启用（生成图文混排内容）</label>
+            </div>
+          </div>
+          <div class="field">
+            <label class="form-label" style="font-size:12px;">最大图片数</label>
+            <input type="number" id="maxImagesInput" min="1" max="5" value="3" placeholder="1-5">
+          </div>
+        </div>
+      </div>
+
+      <!-- wan2.7 options -->
+      <div class="form-section" id="wan27Options">
+        <div class="checkbox-row">
+          <input type="checkbox" id="thinkingCheck" checked>
+          <label for="thinkingCheck">思考模式（提升文生图质量，耗时稍长）</label>
+        </div>
+      </div>
+
+      <!-- Generate Button -->
+      <button class="generate-btn" id="generateBtn" onclick="handleGenerate()">
+        <span class="spinner"></span>
+        <span class="btn-text">🎨 开始生成</span>
+      </button>
+    </div>
+
+    <!-- Right: Results -->
+    <div class="panel">
+      <div class="panel-title">生成结果</div>
+      <div class="result-area" id="resultArea">
+        <div class="result-placeholder" id="resultPlaceholder">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1">
+            <rect x="3" y="3" width="18" height="18" rx="2"/>
+            <circle cx="8.5" cy="8.5" r="1.5"/>
+            <path d="M21 15l-5-5L5 21"/>
+          </svg>
+          <p>输入提示词后点击生成，结果将在此展示</p>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    图片工作台 · 阿里云百炼 DashScope API · 生成结果请在 24 小时内保存
+  </footer>
+</div>
+
+<!-- ========== API Key Modal ========== -->
+<div class="modal-overlay" id="apiKeyModal">
+  <div class="modal">
+    <h3>🔑 设置百炼 API Key</h3>
+    <p style="font-size:13px;color:var(--text2);margin-bottom:12px;">
+      请输入阿里云百炼平台的 API Key。<br>
+      获取地址：<a href="https://help.aliyun.com/zh/model-studio/get-api-key" target="_blank" style="color:var(--accent2)">帮助文档</a>
+    </p>
+    <input type="password" id="apiKeyInput" placeholder="sk-xxxxxxxxxxxxxxxx">
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="hideApiKeyModal()">取消</button>
+      <button class="btn-confirm" onclick="saveApiKey()">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- ========== Lightbox ========== -->
+<div class="lightbox" id="lightbox" onclick="closeLightbox()">
+  <img id="lightboxImg" src="" alt="">
+</div>
+
+<!-- ========== Toast Container ========== -->
+<div class="toast-container" id="toastContainer"></div>
+
+<!-- ========== JavaScript ========== -->
+<script>
+  /* ===== State ===== */
+  let currentMode = 'text2img';
+  let uploadedFiles = [];  // { file, dataUrl }
+
+  /* ===== Theme ===== */
+  function applyTheme(theme) {
+    document.documentElement.setAttribute('data-theme', theme);
+  }
+  function toggleTheme() {
+    const current = document.documentElement.getAttribute('data-theme');
+    const next = current === 'light' ? 'dark' : 'light';
+    applyTheme(next);
+    try { localStorage.setItem('wanxiang-theme', next); } catch (e) {}
+  }
+  // 读取记忆的主题（默认深色），尽早应用避免闪烁
+  (function initTheme() {
+    let saved = 'dark';
+    try { saved = localStorage.getItem('wanxiang-theme') || 'dark'; } catch (e) {}
+    applyTheme(saved);
+  })();
+
+  /* ===== Init ===== */
+  document.addEventListener('DOMContentLoaded', () => {
+    checkApiStatus();
+    setupModeTabs();
+    setupUpload();
+    setupModelChange();
+  });
+
+  /* ===== API Status ===== */
+  async function checkApiStatus() {
+    try {
+      const resp = await fetch('/api/status');
+      const data = await resp.json();
+      const dot = document.getElementById('apiDot');
+      const text = document.getElementById('apiStatusText');
+      if (data.configured) {
+        dot.className = 'api-dot ok';
+        text.textContent = `已配置 (${data.keyPreview})`;
+      } else {
+        dot.className = 'api-dot fail';
+        text.textContent = '未配置';
+      }
+    } catch (e) {
+      document.getElementById('apiDot').className = 'api-dot fail';
+      document.getElementById('apiStatusText').textContent = '连接失败';
+    }
+  }
+
+  /* ===== API Key Modal ===== */
+  function showApiKeyModal() {
+    document.getElementById('apiKeyModal').classList.add('active');
+  }
+  function hideApiKeyModal() {
+    document.getElementById('apiKeyModal').classList.remove('active');
+  }
+  async function saveApiKey() {
+    const key = document.getElementById('apiKeyInput').value.trim();
+    if (!key) { showToast('请输入 API Key', 'error'); return; }
+    try {
+      const resp = await fetch('/api/save-key', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ apiKey: key })
+      });
+      const data = await resp.json();
+      if (data.success) {
+        hideApiKeyModal();
+        checkApiStatus();
+        showToast('API Key 已保存', 'success');
+      } else {
+        showToast(data.error || '保存失败', 'error');
+      }
+    } catch (e) {
+      showToast('保存失败: ' + e.message, 'error');
+    }
+  }
+
+  /* ===== Mode Tabs ===== */
+  function setupModeTabs() {
+    document.querySelectorAll('.mode-tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        document.querySelectorAll('.mode-tab').forEach(t => t.classList.remove('active'));
+        tab.classList.add('active');
+        currentMode = tab.dataset.mode;
+        updateUIForMode();
+      });
+    });
+  }
+
+  function updateUIForMode() {
+    const uploadSection = document.getElementById('uploadSection');
+    const negSection = document.getElementById('negPromptSection');
+    const wan26Opt = document.getElementById('wan26Options');
+    const wan27Opt = document.getElementById('wan27Options');
+    const promptInput = document.getElementById('promptInput');
+    const nSelect = document.getElementById('nSelect');
+    const imgCountHint = document.getElementById('imgCountHint');
+    const model = document.getElementById('modelSelect').value;
+    const isWan26 = model === 'wan2.6-image';
+
+    // Reset all
+    uploadSection.style.display = 'none';
+    negSection.style.display = 'none';
+    wan26Opt.style.display = 'none';
+    wan27Opt.style.display = 'none';
+
+    switch (currentMode) {
+      case 'text2img':
+        promptInput.placeholder = '描述你想要生成的图片内容...\n例如：一间有着精致窗户的花店，漂亮的木质门，摆放着花朵';
+        wan27Opt.style.display = 'block';
+        break;
+
+      case 'edit':
+        uploadSection.style.display = 'block';
+        imgCountHint.textContent = isWan26 ? '(1-4张)' : '(1-9张)';
+        negSection.style.display = 'block';
+        promptInput.placeholder = '描述你希望对图片进行的编辑...\n例如：把图2的涂鸦喷绘在图1的汽车上';
+        if (isWan26) {
+          wan26Opt.style.display = 'block';
+          document.getElementById('interleaveCheck').checked = false;
+        } else {
+          wan27Opt.style.display = 'block';
+        }
+        break;
+
+      case 'sequential':
+        promptInput.placeholder = '描述组图内容，每张图片的场景...\n例如：电影感组图，同一只流浪橘猫的四季故事';
+        if (isWan26) {
+          wan26Opt.style.display = 'block';
+          document.getElementById('interleaveCheck').checked = true;
+        } else {
+          wan27Opt.style.display = 'block';
+        }
+        // Allow more images for sequential mode
+        nSelect.innerHTML = '';
+        for (let i = 1; i <= 12; i++) {
+          nSelect.innerHTML += `<option value="${i}" ${i === 4 ? 'selected' : ''}>${i} 张</option>`;
+        }
+        break;
+    }
+
+    // Reset nSelect for non-sequential
+    if (currentMode !== 'sequential') {
+      nSelect.innerHTML = '';
+      for (let i = 1; i <= 4; i++) {
+        nSelect.innerHTML += `<option value="${i}" ${i === 1 ? 'selected' : ''}>${i} 张</option>`;
+      }
+    }
+  }
+
+  /* ===== Model Change ===== */
+  function setupModelChange() {
+    document.getElementById('modelSelect').addEventListener('change', updateUIForMode);
+  }
+
+  /* ===== Upload ===== */
+  function setupUpload() {
+    const zone = document.getElementById('uploadZone');
+    const input = document.getElementById('fileInput');
+
+    zone.addEventListener('click', () => input.click());
+    zone.addEventListener('dragover', (e) => { e.preventDefault(); zone.classList.add('dragover'); });
+    zone.addEventListener('dragleave', () => zone.classList.remove('dragover'));
+    zone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      zone.classList.remove('dragover');
+      handleFiles(e.dataTransfer.files);
+    });
+    input.addEventListener('change', () => handleFiles(input.files));
+  }
+
+  function handleFiles(fileList) {
+    const model = document.getElementById('modelSelect').value;
+    const maxImages = model === 'wan2.6-image' ? 4 : 9;
+
+    for (const file of fileList) {
+      if (uploadedFiles.length >= maxImages) {
+        showToast(`最多上传 ${maxImages} 张图片`, 'error');
+        break;
+      }
+      if (!file.type.startsWith('image/')) {
+        showToast('请上传图片文件', 'error');
+        continue;
+      }
+      if (file.size > 20 * 1024 * 1024) {
+        showToast(`${file.name} 超过 20MB 限制`, 'error');
+        continue;
+      }
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        uploadedFiles.push({ file, dataUrl: e.target.result });
+        renderPreviews();
+      };
+      reader.readAsDataURL(file);
+    }
+  }
+
+  function renderPreviews() {
+    const grid = document.getElementById('previewGrid');
+    grid.innerHTML = '';
+    uploadedFiles.forEach((item, idx) => {
+      const div = document.createElement('div');
+      div.className = 'preview-item';
+      div.innerHTML = `
+        <img src="${item.dataUrl}" alt="图${idx + 1}">
+        <button class="remove-btn" onclick="removeImage(${idx})">✕</button>
+      `;
+      grid.appendChild(div);
+    });
+  }
+
+  function removeImage(idx) {
+    uploadedFiles.splice(idx, 1);
+    renderPreviews();
+  }
+
+  /* ===== Generate ===== */
+  async function handleGenerate() {
+    const btn = document.getElementById('generateBtn');
+    const resultArea = document.getElementById('resultArea');
+
+    // Validate
+    const prompt = document.getElementById('promptInput').value.trim();
+    if (!prompt) {
+      showToast('请输入提示词', 'error');
+      return;
+    }
+
+    if (currentMode === 'edit' && uploadedFiles.length === 0) {
+      showToast('图像编辑模式需要上传至少一张参考图片', 'error');
+      return;
+    }
+
+    // Build options
+    const model = document.getElementById('modelSelect').value;
+    const options = {
+      size: document.getElementById('sizeSelect').value,
+      n: parseInt(document.getElementById('nSelect').value),
+    };
+
+    const seed = document.getElementById('seedInput').value;
+    if (seed) options.seed = parseInt(seed);
+
+    if (document.getElementById('thinkingCheck').checked) {
+      options.thinking_mode = true;
+    }
+
+    const negPrompt = document.getElementById('negPromptInput').value.trim();
+    if (negPrompt) options.negative_prompt = negPrompt;
+
+    // wan2.6 specific
+    if (model === 'wan2.6-image') {
+      if (document.getElementById('interleaveCheck').checked) {
+        options.enable_interleave = true;
+        options.max_images = parseInt(document.getElementById('maxImagesInput').value) || 3;
+      }
+      options.prompt_extend = true;
+    }
+
+    // Determine effective mode
+    let effectiveMode = currentMode;
+    if (model === 'wan2.6-image' && document.getElementById('interleaveCheck').checked) {
+      effectiveMode = 'interleave';
+    }
+
+    // Build form data
+    const formData = new FormData();
+    formData.append('mode', effectiveMode);
+    formData.append('model', model);
+    formData.append('prompt', prompt);
+    formData.append('options', JSON.stringify(options));
+
+    for (const item of uploadedFiles) {
+      // Convert dataUrl back to blob
+      const blob = dataUrlToBlob(item.dataUrl);
+      formData.append('images', blob, `image_${Date.now()}.png`);
+    }
+
+    // UI: loading
+    btn.classList.add('loading');
+    btn.disabled = true;
+    resultArea.innerHTML = `
+      <div style="text-align:center;padding:60px 20px;">
+        <div class="status-badge pending">
+          <div class="spinner" style="width:16px;height:16px;border:2px solid rgba(254,202,87,.3);border-top-color:var(--warn);border-radius:50%;animation:spin .8s linear infinite;display:inline-block;"></div>
+          正在生成中，请稍候...
+        </div>
+        <div class="progress-bar"><div class="fill"></div></div>
+        <p style="font-size:13px;color:var(--text2);margin-top:12px;">
+          模型: ${model} · 分辨率: ${options.size} · 数量: ${options.n}
+        </p>
+      </div>
+    `;
+
+    try {
+      const resp = await fetch('/api/generate', { method: 'POST', body: formData });
+      const data = await resp.json();
+
+      if (data.error) {
+        showToast(data.error, 'error');
+        resultArea.innerHTML = `
+          <div style="text-align:center;padding:40px;">
+            <div class="status-badge error">❌ 生成失败</div>
+            <p style="margin-top:12px;color:var(--danger);">${data.error}</p>
+            ${data.code ? `<p style="font-size:12px;color:var(--text2);">错误码: ${data.code}</p>` : ''}
+          </div>
+        `;
+        return;
+      }
+
+      // Success
+      showToast(`成功生成 ${data.images.length} 张图片`, 'success');
+
+      let html = `<div class="status-badge success">✅ 生成完成 · ${data.images.length} 张图片 · ${data.usage?.size || ''}</div>`;
+
+      if (data.texts && data.texts.length > 0) {
+        html += `<div class="result-text">${data.texts.join('\n')}</div>`;
+      }
+
+      html += '<div class="result-images">';
+      for (let i = 0; i < data.images.length; i++) {
+        const img = data.images[i];
+        const src = img.localPath || img.url;
+        html += `
+          <div class="result-card">
+            <img src="${src}" alt="生成结果 ${i + 1}" onclick="openLightbox('${src}')">
+            <div class="card-footer">
+              <span>图 ${i + 1} · ${data.usage?.size || ''}</span>
+              <a href="${img.url || src}" target="_blank" download="wanxiang_${i + 1}.png">
+                <button class="download-btn">⬇ 下载</button>
+              </a>
+            </div>
+          </div>
+        `;
+      }
+      html += '</div>';
+
+      resultArea.innerHTML = html;
+
+    } catch (e) {
+      showToast('请求失败: ' + e.message, 'error');
+      resultArea.innerHTML = `
+        <div style="text-align:center;padding:40px;">
+          <div class="status-badge error">❌ 请求失败</div>
+          <p style="margin-top:12px;color:var(--danger);">${e.message}</p>
+        </div>
+      `;
+    } finally {
+      btn.classList.remove('loading');
+      btn.disabled = false;
+    }
+  }
+
+  /* ===== Lightbox ===== */
+  function openLightbox(src) {
+    document.getElementById('lightboxImg').src = src;
+    document.getElementById('lightbox').classList.add('active');
+  }
+  function closeLightbox() {
+    document.getElementById('lightbox').classList.remove('active');
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      closeLightbox();
+      hideApiKeyModal();
+    }
+  });
+
+  /* ===== Toast ===== */
+  function showToast(msg, type = 'info') {
+    const container = document.getElementById('toastContainer');
+    const toast = document.createElement('div');
+    toast.className = `toast ${type}`;
+    toast.textContent = msg;
+    container.appendChild(toast);
+    setTimeout(() => {
+      toast.style.opacity = '0';
+      toast.style.transition = 'opacity .3s';
+      setTimeout(() => toast.remove(), 300);
+    }, 4000);
+  }
+
+  /* ===== Utils ===== */
+  function dataUrlToBlob(dataUrl) {
+    const parts = dataUrl.split(',');
+    const mime = parts[0].match(/:(.*?);/)[1];
+    const b64 = atob(parts[1]);
+    const arr = new Uint8Array(b64.length);
+    for (let i = 0; i < b64.length; i++) arr[i] = b64.charCodeAt(i);
+    return new Blob([arr], { type: mime });
+  }
+</script>
+</body>
+</html>

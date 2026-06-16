@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <!-- Background gradient: deep purple -->
+    <linearGradient id="bg1" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7c5cff"/>
+      <stop offset="0.55" stop-color="#5b3fd6"/>
+      <stop offset="1" stop-color="#3a1f8e"/>
+    </linearGradient>
+    <!-- Blade gradient -->
+    <linearGradient id="blade1" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.98"/>
+      <stop offset="1" stop-color="#d9d3ff" stop-opacity="0.9"/>
+    </linearGradient>
+    <!-- Center lens -->
+    <radialGradient id="lens1" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#00e6d0"/>
+      <stop offset="0.6" stop-color="#00b8a9"/>
+      <stop offset="1" stop-color="#006d6b"/>
+    </radialGradient>
+    <!-- Soft glow -->
+    <filter id="glow1" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="4"/>
+    </filter>
+  </defs>
+
+  <!-- Background -->
+  <rect width="256" height="256" rx="58" fill="url(#bg1)"/>
+  <!-- subtle inner highlight -->
+  <rect x="3" y="3" width="250" height="250" rx="55" fill="none" stroke="#ffffff" stroke-opacity="0.12" stroke-width="2"/>
+
+  <!-- 6 Aperture blades (hexagonal) -->
+  <g transform="translate(128 128)">
+    <g opacity="0.95">
+      <!-- blade template, rotated 6 times -->
+      <g>
+        <path d="M 0,-78 L 67.5,-39 L 67.5,39 L 0,0 Z" fill="url(#blade1)" opacity="0.92"/>
+      </g>
+      <g transform="rotate(60)">
+        <path d="M 0,-78 L 67.5,-39 L 67.5,39 L 0,0 Z" fill="url(#blade1)" opacity="0.92"/>
+      </g>
+      <g transform="rotate(120)">
+        <path d="M 0,-78 L 67.5,-39 L 67.5,39 L 0,0 Z" fill="url(#blade1)" opacity="0.92"/>
+      </g>
+      <g transform="rotate(180)">
+        <path d="M 0,-78 L 67.5,-39 L 67.5,39 L 0,0 Z" fill="url(#blade1)" opacity="0.92"/>
+      </g>
+      <g transform="rotate(240)">
+        <path d="M 0,-78 L 67.5,-39 L 67.5,39 L 0,0 Z" fill="url(#blade1)" opacity="0.92"/>
+      </g>
+      <g transform="rotate(300)">
+        <path d="M 0,-78 L 67.5,-39 L 67.5,39 L 0,0 Z" fill="url(#blade1)" opacity="0.92"/>
+      </g>
+    </g>
+
+    <!-- Glow ring -->
+    <circle r="40" fill="#00e6d0" opacity="0.35" filter="url(#glow1)"/>
+    <!-- Center lens -->
+    <circle r="34" fill="url(#lens1)"/>
+    <!-- Lens highlight -->
+    <ellipse cx="-9" cy="-11" rx="11" ry="7" fill="#ffffff" opacity="0.55"/>
+  </g>
+</svg>
