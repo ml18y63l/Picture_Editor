@@ -18,18 +18,42 @@ const fs      = require('fs');
 const path    = require('path');
 
 /* ------------------------------------------------------------------ */
-/*  配置                                                               */
+/*  配置（API Key + 保存路径，持久化到 config.json）                     */
 /* ------------------------------------------------------------------ */
 
 const PORT = 3000;
 
-// 优先从 .env.json 读取，否则从环境变量读取
-let API_KEY = '';
-const envPath = path.join(__dirname, '.env.json');
-if (fs.existsSync(envPath)) {
-  try { const env = JSON.parse(fs.readFileSync(envPath, 'utf-8')); API_KEY = env.DASHSCOPE_API_KEY || ''; } catch (_) {}
+const configPath = path.join(__dirname, 'config.json');
+const envPath    = path.join(__dirname, '.env.json');
+
+// config.json 结构：{ apiKey, savePath }
+function loadConfig() {
+  let cfg = {};
+  if (fs.existsSync(configPath)) {
+    try { cfg = JSON.parse(fs.readFileSync(configPath, 'utf-8')); } catch (_) {}
+  }
+  // 兼容旧版：从 .env.json 迁移 API Key
+  if (!cfg.apiKey && fs.existsSync(envPath)) {
+    try { cfg.apiKey = JSON.parse(fs.readFileSync(envPath, 'utf-8')).DASHSCOPE_API_KEY || ''; } catch (_) {}
+  }
+  if (!cfg.apiKey) cfg.apiKey = process.env.DASHSCOPE_API_KEY || '';
+  if (!cfg.savePath) cfg.savePath = '';
+  return cfg;
 }
-if (!API_KEY) API_KEY = process.env.DASHSCOPE_API_KEY || '';
+
+let CONFIG = loadConfig();
+let API_KEY = CONFIG.apiKey || '';
+
+// 用户保存路径（空则使用默认 output 目录）
+function getSavePath() {
+  return (CONFIG.savePath && CONFIG.savePath.trim()) || path.join(__dirname, 'output');
+}
+// 确保保存目录存在
+function ensureSaveDir() {
+  const dir = getSavePath();
+  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
 
 const BASE_URL = 'https://dashscope.aliyuncs.com/api/v1';
 
@@ -48,11 +72,23 @@ app.use(express.json({ limit: '50mb' }));
 
 // 静态文件
 app.use(express.static(path.join(__dirname, 'public')));
-app.use('/output', express.static(path.join(__dirname, 'output')));
 
-// 确保 output 目录存在
+// /files 动态指向用户保存目录（配置变更时重新挂载）
+let filesMount = express.static(getSavePath());
+app.use('/files', (req, res, next) => filesMount(req, res, next));
+
+function remountFiles() {
+  ensureSaveDir();
+  filesMount = express.static(getSavePath());
+}
+
+// 默认 output 目录（向后兼容旧的结果链接 /output/...）
 const outputDir = path.join(__dirname, 'output');
 if (!fs.existsSync(outputDir)) fs.mkdirSync(outputDir, { recursive: true });
+app.use('/output', express.static(outputDir));
+
+// 启动时确保保存目录存在
+ensureSaveDir();
 
 // multer 用于上传图片（内存模式）
 const upload = multer({
@@ -163,10 +199,10 @@ async function downloadImage(imageUrl, index) {
     const resp = await fetch(imageUrl);
     if (!resp.ok) throw new Error(`Download failed: ${resp.status}`);
     const buffer = await resp.buffer();
+    const dir = ensureSaveDir();
     const filename = `result_${Date.now()}_${index}.png`;
-    const filepath = path.join(outputDir, filename);
-    fs.writeFileSync(filepath, buffer);
-    return `/output/${filename}`;
+    fs.writeFileSync(path.join(dir, filename), buffer);
+    return `/files/${filename}`;
   } catch (e) {
     console.error('Download failed:', e.message);
     return null;
@@ -174,13 +210,15 @@ async function downloadImage(imageUrl, index) {
 }
 
 /* ------------------------------------------------------------------ */
-/*  路由：获取 API Key 状态                                             */
+/*  路由：获取状态（API Key + 保存路径）                                 */
 /* ------------------------------------------------------------------ */
 
 app.get('/api/status', (req, res) => {
   res.json({
     configured: !!API_KEY,
-    keyPreview: API_KEY ? API_KEY.substring(0, 8) + '...' : 'Not configured'
+    keyPreview: API_KEY ? API_KEY.substring(0, 8) + '...' : 'Not configured',
+    savePath: getSavePath(),
+    savePathIsDefault: !CONFIG.savePath
   });
 });
 
@@ -194,9 +232,113 @@ app.post('/api/save-key', (req, res) => {
     return res.status(400).json({ error: 'Invalid API Key' });
   }
   API_KEY = apiKey.trim();
-  // 持久化到 .env.json
-  fs.writeFileSync(envPath, JSON.stringify({ DASHSCOPE_API_KEY: API_KEY }, null, 2));
+  CONFIG.apiKey = API_KEY;
+  saveConfigFile();
   res.json({ success: true, keyPreview: API_KEY.substring(0, 8) + '...' });
+});
+
+/* ------------------------------------------------------------------ */
+/*  路由：配置（读取 / 更新保存路径）                                    */
+/* ------------------------------------------------------------------ */
+
+function saveConfigFile() {
+  fs.writeFileSync(configPath, JSON.stringify({
+    apiKey: CONFIG.apiKey || '',
+    savePath: CONFIG.savePath || ''
+  }, null, 2));
+}
+
+app.get('/api/config', (req, res) => {
+  res.json({
+    savePath: getSavePath(),
+    savePathIsDefault: !CONFIG.savePath,
+    defaultPath: path.join(__dirname, 'output')
+  });
+});
+
+app.post('/api/config', (req, res) => {
+  let { savePath } = req.body;
+  if (typeof savePath !== 'string') {
+    return res.status(400).json({ error: 'Invalid savePath' });
+  }
+  savePath = savePath.trim();
+  // 空字符串 → 恢复默认
+  if (savePath) {
+    // 校验：尝试创建/访问目录
+    try {
+      fs.mkdirSync(savePath, { recursive: true });
+      // 写权限测试
+      fs.accessSync(savePath, fs.constants.W_OK);
+    } catch (e) {
+      return res.status(400).json({ error: `Cannot access directory: ${e.message}` });
+    }
+    CONFIG.savePath = savePath;
+  } else {
+    CONFIG.savePath = '';
+  }
+  saveConfigFile();
+  remountFiles();
+  res.json({ success: true, savePath: getSavePath(), savePathIsDefault: !CONFIG.savePath });
+});
+
+/* ------------------------------------------------------------------ */
+/*  路由：历史图片（列出保存目录中的图片）                              */
+/* ------------------------------------------------------------------ */
+
+const IMAGE_EXTS = ['.png', '.jpg', '.jpeg', '.webp', '.bmp', '.gif'];
+
+app.get('/api/history', (req, res) => {
+  try {
+    const dir = ensureSaveDir();
+    let entries = [];
+    const files = fs.readdirSync(dir);
+    for (const name of files) {
+      const full = path.join(dir, name);
+      try {
+        const stat = fs.statSync(full);
+        if (!stat.isFile()) continue;
+        if (!IMAGE_EXTS.includes(path.extname(name).toLowerCase())) continue;
+        entries.push({
+          name,
+          url: `/files/${encodeURIComponent(name)}`,
+          size: stat.size,
+          mtime: stat.mtimeMs,
+          date: stat.mtime.toISOString()
+        });
+      } catch (_) {}
+    }
+    // 按修改时间倒序（最新在前）
+    entries.sort((a, b) => b.mtime - a.mtime);
+    res.json({ items: entries, savePath: dir, count: entries.length });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+/* ------------------------------------------------------------------ */
+/*  路由：删除历史图片                                                  */
+/* ------------------------------------------------------------------ */
+
+app.delete('/api/history/:name', (req, res) => {
+  const name = path.basename(decodeURIComponent(req.params.name));
+  const dir = getSavePath();
+  const full = path.join(dir, name);
+  // 安全检查：必须位于保存目录内且是图片
+  if (!full.startsWith(path.resolve(dir))) {
+    return res.status(400).json({ error: 'Invalid path' });
+  }
+  if (!IMAGE_EXTS.includes(path.extname(name).toLowerCase())) {
+    return res.status(400).json({ error: 'Not an image' });
+  }
+  if (!fs.existsSync(full)) {
+    return res.status(404).json({ error: 'File not found' });
+  }
+  try {
+    fs.unlinkSync(full);
+    res.json({ success: true });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
 });
 
 /* ------------------------------------------------------------------ */

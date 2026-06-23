@@ -532,6 +532,246 @@
     .btn-confirm { background: var(--accent); color: #fff; }
     .btn-confirm:hover { background: var(--accent2); }
 
+    /* ===== Settings & History Modal (wider) ===== */
+    .modal.wide { max-width: 620px; max-height: 85vh; overflow-y: auto; }
+
+    /* Settings modal header */
+    .settings-header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 22px;
+    }
+    .settings-header .gear-badge {
+      width: 42px; height: 42px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 4px 14px rgba(108,92,231,.35);
+      flex-shrink: 0;
+    }
+    .settings-header .gear-badge svg { width: 24px; height: 24px; color: #fff; }
+    .settings-header h3 { margin: 0; font-size: 20px; }
+    .settings-header .settings-sub {
+      font-size: 12px; color: var(--text2); margin-top: 2px;
+    }
+
+    /* Settings card */
+    .settings-card {
+      background: var(--bg2);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px 20px;
+      margin-bottom: 16px;
+      box-shadow: 0 2px 12px rgba(0,0,0,.04);
+      transition: .2s;
+    }
+    :root[data-theme="light"] .settings-card { box-shadow: 0 2px 10px rgba(60,60,120,.05); }
+    .settings-card:hover { border-color: var(--accent); }
+
+    .settings-card-head {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .icon-badge {
+      width: 36px; height: 36px;
+      border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+      background: rgba(108,92,231,.14);
+      color: var(--accent);
+    }
+    :root[data-theme="light"] .icon-badge { background: rgba(108,92,231,.12); }
+    .icon-badge svg { width: 20px; height: 20px; }
+    .settings-card-titles { flex: 1; }
+    .settings-card-titles .t { font-size: 15px; font-weight: 600; color: var(--text); }
+    .settings-card-titles .s { font-size: 12px; color: var(--text2); margin-top: 1px; }
+
+    .settings-input-row {
+      display: flex;
+      gap: 10px;
+      align-items: stretch;
+      height: 44px;
+    }
+    .settings-input-row input {
+      flex: 1;
+      padding: 0 14px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      color: var(--text);
+      font-size: 14px;
+      transition: .2s;
+      font-family: inherit;
+      min-width: 0;
+      box-sizing: border-box;
+      height: 100%;
+      line-height: 42px;
+    }
+    .settings-input-row input:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(108,92,231,.15);
+    }
+    .settings-input-row input::placeholder { color: var(--text2); opacity: var(--placeholder-opacity); }
+
+    .btn-sm {
+      padding: 0 18px;
+      border-radius: 9px;
+      border: 1px solid transparent;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: .2s;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      height: 100%;
+      box-sizing: border-box;
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      color: #fff;
+      box-shadow: 0 2px 8px rgba(108,92,231,.3);
+    }
+    .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 4px 14px rgba(108,92,231,.45); }
+    .btn-ghost {
+      background: var(--bg3);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .btn-ghost:hover { background: var(--border); }
+
+    .settings-hint {
+      font-size: 12px;
+      color: var(--text2);
+      opacity: .75;
+      margin-top: 10px;
+      word-break: break-all;
+    }
+
+    /* Verification status (green check) */
+    .verify-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 12px;
+      padding: 7px 14px;
+      border-radius: 20px;
+      font-size: 13px;
+      font-weight: 500;
+    }
+    .verify-status.ok {
+      background: rgba(40,167,69,.14);
+      color: #28a745;
+    }
+    .verify-status.no {
+      background: rgba(255,107,107,.12);
+      color: var(--danger);
+    }
+    .verify-status svg { width: 16px; height: 16px; flex-shrink: 0; }
+
+    /* ===== History Modal ===== */
+    .history-modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 16px;
+      margin-bottom: 4px;
+      border-bottom: 1px solid var(--border);
+    }
+    .history-title-row { display: flex; align-items: center; gap: 10px; }
+    .history-title-row .icon-badge { width: 34px; height: 34px; border-radius: 9px; }
+    .history-title-row .icon-badge svg { width: 18px; height: 18px; }
+    .history-title-row h3 { margin: 0; font-size: 18px; }
+    .history-count-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 10px;
+      border-radius: 20px;
+      background: rgba(108,92,231,.14);
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    /* List of history cards */
+    .history-list {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      max-height: 60vh;
+      overflow-y: auto;
+      padding: 16px 4px 4px;
+    }
+    .hcard {
+      background: var(--bg2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      transition: .2s;
+    }
+    .hcard:hover { border-color: var(--accent); box-shadow: 0 4px 16px rgba(108,92,231,.1); }
+    .hcard .hcard-thumb {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      margin-bottom: 10px;
+      background: var(--bg);
+    }
+    .hcard .hcard-thumb img {
+      width: 100%;
+      max-height: 280px;
+      object-fit: contain;
+      display: block;
+      cursor: zoom-in;
+    }
+    .hcard .hcard-source {
+      font-size: 12.5px;
+      color: var(--text2);
+      margin-bottom: 10px;
+      word-break: break-all;
+    }
+    .hcard .hcard-source b { color: var(--text); font-weight: 600; }
+    .hcard .hcard-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 8px;
+    }
+    .hcard-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 7px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg3);
+      color: var(--text);
+      font-size: 13px;
+      cursor: pointer;
+      transition: .2s;
+    }
+    .hcard-btn:hover { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .hcard-btn.del:hover { background: var(--danger); border-color: var(--danger); color: #fff; }
+    .hcard-btn svg { width: 15px; height: 15px; }
+    .hcard .hcard-info {
+      font-size: 11px;
+      color: var(--text2);
+      opacity: .75;
+    }
+    .history-empty {
+      text-align: center;
+      padding: 70px 20px;
+      color: var(--text2);
+    }
+    .history-empty svg { width: 64px; height: 64px; opacity: .4; margin-bottom: 14px; }
+
     /* ===== Image Lightbox ===== */
     .lightbox {
       position: fixed;
@@ -618,7 +858,8 @@
           <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
         </svg>
       </button>
-      <button class="api-key-btn" onclick="showApiKeyModal()">设置 API Key</button>
+      <button class="api-key-btn" onclick="showHistoryModal()">📷 历史</button>
+      <button class="api-key-btn" onclick="showSettingsModal()">⚙️ 设置</button>
     </div>
   </header>
 
@@ -777,6 +1018,106 @@
   </div>
 </div>
 
+<!-- ========== Settings Modal ========== -->
+<div class="modal-overlay" id="settingsModal">
+  <div class="modal wide">
+    <!-- Header -->
+    <div class="settings-header">
+      <div class="gear-badge">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="3"/>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+        </svg>
+      </div>
+      <div>
+        <h3>设置</h3>
+        <div class="settings-sub">管理您的 API Key 与存储位置</div>
+      </div>
+    </div>
+
+    <!-- Card 1: API Key -->
+    <div class="settings-card">
+      <div class="settings-card-head">
+        <div class="icon-badge">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/>
+          </svg>
+        </div>
+        <div class="settings-card-titles">
+          <div class="t">API Key 配置</div>
+          <div class="s">阿里云百炼平台密钥</div>
+        </div>
+      </div>
+      <div class="settings-input-row">
+        <input type="password" id="settingsApiKeyInput" placeholder="sk-xxxxxxxxxxxxxxxx">
+        <button class="btn-sm btn-primary" onclick="saveSettingsKey()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;"><polyline points="20 6 9 17 4 12"/></svg>
+          更新 Key
+        </button>
+      </div>
+      <div class="settings-hint">获取地址：<a href="https://help.aliyun.com/zh/model-studio/get-api-key" target="_blank" style="color:var(--accent2)">帮助文档</a></div>
+      <div class="verify-status ok" id="verifyStatus">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+        <span id="verifyText">已验证：验证通过</span>
+      </div>
+    </div>
+
+    <!-- Card 2: Save Path -->
+    <div class="settings-card">
+      <div class="settings-card-head">
+        <div class="icon-badge">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+          </svg>
+        </div>
+        <div class="settings-card-titles">
+          <div class="t">图片保存路径</div>
+          <div class="s">生成图片的本地存储位置</div>
+        </div>
+      </div>
+      <div class="settings-input-row">
+        <input type="text" id="settingsSavePath" placeholder="留空使用默认 output 目录">
+        <button class="btn-sm btn-ghost" onclick="clearSavePath()">默认</button>
+        <button class="btn-sm btn-primary" onclick="saveSavePath()">更新</button>
+      </div>
+      <div class="settings-hint" id="savePathHint">默认保存到应用目录下的 output 文件夹</div>
+    </div>
+
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="hideSettingsModal()">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- ========== History Modal ========== -->
+<div class="modal-overlay" id="historyModal">
+  <div class="modal wide">
+    <!-- Header -->
+    <div class="history-modal-header">
+      <div class="history-title-row">
+        <div class="icon-badge">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="18" height="18" rx="2"/>
+            <circle cx="8.5" cy="8.5" r="1.5"/>
+            <path d="M21 15l-5-5L5 21"/>
+          </svg>
+        </div>
+        <h3>历史图片</h3>
+        <span class="history-count-badge" id="historyCount">0</span>
+      </div>
+      <button class="btn-sm btn-ghost" onclick="refreshHistory()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+        刷新
+      </button>
+    </div>
+    <div class="settings-hint" id="historyPath" style="margin-top:12px;"></div>
+    <div class="history-list" id="historyGrid"></div>
+    <div class="modal-actions" style="margin-top:16px;">
+      <button class="btn-cancel" onclick="hideHistoryModal()">关闭</button>
+    </div>
+  </div>
+</div>
+
 <!-- ========== Lightbox ========== -->
 <div class="lightbox" id="lightbox" onclick="closeLightbox()">
   <img id="lightboxImg" src="" alt="">
@@ -863,6 +1204,186 @@
     } catch (e) {
       showToast('保存失败: ' + e.message, 'error');
     }
+  }
+
+  /* ===== Settings Modal ===== */
+  async function showSettingsModal() {
+    document.getElementById('settingsModal').classList.add('active');
+    // 加载当前配置
+    try {
+      const resp = await fetch('/api/config');
+      const data = await resp.json();
+      document.getElementById('settingsSavePath').value = data.savePathIsDefault ? '' : data.savePath;
+      document.getElementById('savePathHint').textContent =
+        data.savePathIsDefault ? `默认保存到：${data.defaultPath}` : `当前保存到：${data.savePath}`;
+    } catch (e) {}
+    // 根据是否配置更新验证状态徽章
+    updateVerifyStatus();
+  }
+  function updateVerifyStatus() {
+    const box   = document.getElementById('verifyStatus');
+    const txt   = document.getElementById('verifyText');
+    const input = document.getElementById('settingsApiKeyInput');
+    const configured = document.getElementById('apiDot').classList.contains('ok');
+    if (configured) {
+      box.className = 'verify-status ok';
+      txt.textContent = '已验证：验证通过';
+      input.placeholder = '已配置，如需修改请输入新 Key';
+    } else {
+      box.className = 'verify-status no';
+      txt.textContent = '未配置：请输入 API Key 后点击「更新 Key」';
+      input.placeholder = 'sk-xxxxxxxxxxxxxxxx';
+    }
+  }
+  function hideSettingsModal() {
+    document.getElementById('settingsModal').classList.remove('active');
+  }
+  async function saveSettingsKey() {
+    const key = document.getElementById('settingsApiKeyInput').value.trim();
+    if (!key) { showToast('请输入 API Key', 'error'); return; }
+    try {
+      const resp = await fetch('/api/save-key', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ apiKey: key })
+      });
+      const data = await resp.json();
+      if (data.success) {
+        document.getElementById('settingsApiKeyInput').value = '';
+        await checkApiStatus();
+        updateVerifyStatus();
+        showToast('API Key 已保存', 'success');
+      } else {
+        showToast(data.error || '保存失败', 'error');
+      }
+    } catch (e) { showToast('保存失败: ' + e.message, 'error'); }
+  }
+  async function saveSavePath() {
+    const savePath = document.getElementById('settingsSavePath').value.trim();
+    try {
+      const resp = await fetch('/api/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ savePath })
+      });
+      const data = await resp.json();
+      if (data.success) {
+        document.getElementById('savePathHint').textContent = savePath ? `当前保存到：${data.savePath}` : `默认保存到：${data.savePath}`;
+        showToast('保存路径已更新', 'success');
+      } else {
+        showToast(data.error || '设置失败', 'error');
+      }
+    } catch (e) { showToast('设置失败: ' + e.message, 'error'); }
+  }
+  function clearSavePath() {
+    document.getElementById('settingsSavePath').value = '';
+    showToast('已清空，点击"应用路径"恢复默认 output 目录', 'info');
+  }
+
+  /* ===== History Modal ===== */
+  async function showHistoryModal() {
+    document.getElementById('historyModal').classList.add('active');
+    await refreshHistory();
+  }
+  function hideHistoryModal() {
+    document.getElementById('historyModal').classList.remove('active');
+  }
+  async function refreshHistory() {
+    const grid = document.getElementById('historyGrid');
+    grid.innerHTML = '<div class="history-empty">加载中...</div>';
+    try {
+      const resp = await fetch('/api/history');
+      const data = await resp.json();
+      document.getElementById('historyCount').textContent = data.count || 0;
+      document.getElementById('historyPath').textContent = `保存目录：${data.savePath}`;
+
+      if (!data.items || data.items.length === 0) {
+        grid.innerHTML = `
+          <div class="history-empty">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+              <circle cx="12" cy="13" r="4"/>
+            </svg>
+            <div>暂无历史图片</div>
+            <div style="font-size:12px;margin-top:6px;opacity:.7;">生成的图片会自动保存到这里</div>
+          </div>`;
+        return;
+      }
+      grid.innerHTML = data.items.map(item => {
+        const enc = encodeURIComponent(item.name);
+        const url = item.url;
+        return `
+        <div class="hcard">
+          <div class="hcard-thumb">
+            <img src="${url}" alt="${item.name}" loading="lazy" onclick="openLightbox('${url}')">
+          </div>
+          <div class="hcard-source">保存自：<b>${item.name}</b></div>
+          <div class="hcard-actions">
+            <button class="hcard-btn" onclick="downloadHistory('${url}','${enc}')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              下载
+            </button>
+            <button class="hcard-btn" onclick="copyHistory('${url}')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              复制
+            </button>
+            <button class="hcard-btn" onclick="openLightbox('${url}')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
+              查看
+            </button>
+            <button class="hcard-btn del" onclick="deleteHistory('${enc}')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+              删除
+            </button>
+          </div>
+          <div class="hcard-info">${formatSize(item.size)} · ${formatDate(item.date)}</div>
+        </div>`;
+      }).join('');
+    } catch (e) {
+      grid.innerHTML = `<div class="history-empty">加载失败: ${e.message}</div>`;
+    }
+  }
+  function downloadHistory(url, name) {
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = decodeURIComponent(name);
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+  async function copyHistory(url) {
+    try {
+      const resp = await fetch(url);
+      const blob = await resp.blob();
+      await navigator.clipboard.write([new ClipboardItem({ [blob.type]: blob })]);
+      showToast('已复制图片到剪贴板', 'success');
+    } catch (e) {
+      showToast('复制失败（浏览器可能不支持）：' + e.message, 'error');
+    }
+  }
+  async function deleteHistory(encodedName) {
+    if (!confirm('确定删除这张图片吗？此操作不可恢复。')) return;
+    try {
+      const resp = await fetch(`/api/history/${encodedName}`, { method: 'DELETE' });
+      const data = await resp.json();
+      if (data.success) {
+        showToast('已删除', 'success');
+        refreshHistory();
+      } else {
+        showToast(data.error || '删除失败', 'error');
+      }
+    } catch (e) { showToast('删除失败: ' + e.message, 'error'); }
+  }
+  /* 工具函数 */
+  function formatSize(bytes) {
+    if (bytes < 1024) return bytes + 'B';
+    if (bytes < 1048576) return (bytes / 1024).toFixed(1) + 'KB';
+    return (bytes / 1048576).toFixed(1) + 'MB';
+  }
+  function formatDate(iso) {
+    const d = new Date(iso);
+    const pad = n => String(n).padStart(2, '0');
+    return `${d.getMonth()+1}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   }
 
   /* ===== Mode Tabs ===== */
@@ -1153,6 +1674,8 @@
     if (e.key === 'Escape') {
       closeLightbox();
       hideApiKeyModal();
+      hideSettingsModal();
+      hideHistoryModal();
     }
   });
 
