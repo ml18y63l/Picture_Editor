@@ -16,6 +16,19 @@ const multer  = require('multer');
 const fetch   = require('node-fetch');
 const fs      = require('fs');
 const path    = require('path');
+let HttpsProxyAgent;
+try { ({ HttpsProxyAgent } = require('https-proxy-agent')); } catch (_) { HttpsProxyAgent = null; }
+
+/* ------------------------------------------------------------------ */
+/*  proxiedFetch：对外请求统一走代理（若已配置）                          */
+/*  Clash/V2Ray 等的系统代理对 node-fetch 无效，需显式注入 agent         */
+/* ------------------------------------------------------------------ */
+function proxiedFetch(url, opts = {}) {
+  if (PROXY_URL && HttpsProxyAgent) {
+    opts = { ...opts, agent: new HttpsProxyAgent(PROXY_URL) };
+  }
+  return fetch(url, opts);
+}
 
 /* ------------------------------------------------------------------ */
 /*  配置（API Key + 保存路径，持久化到 config.json）                     */
@@ -26,7 +39,7 @@ const PORT = 3000;
 const configPath = path.join(__dirname, 'config.json');
 const envPath    = path.join(__dirname, '.env.json');
 
-// config.json 结构：{ apiKey, savePath }
+// config.json 结构：{ apiKey, googleApiKey, openaiKey, openaiBaseUrl, proxyUrl, savePath }
 function loadConfig() {
   let cfg = {};
   if (fs.existsSync(configPath)) {
@@ -37,12 +50,21 @@ function loadConfig() {
     try { cfg.apiKey = JSON.parse(fs.readFileSync(envPath, 'utf-8')).DASHSCOPE_API_KEY || ''; } catch (_) {}
   }
   if (!cfg.apiKey) cfg.apiKey = process.env.DASHSCOPE_API_KEY || '';
+  if (!cfg.googleApiKey) cfg.googleApiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '';
+  if (!cfg.openaiKey) cfg.openaiKey = process.env.OPENAI_API_KEY || '';
+  if (!cfg.openaiBaseUrl) cfg.openaiBaseUrl = process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1';
+  // 代理：优先 config，其次环境变量 HTTPS_PROXY/HTTP_PROXY/ALL_PROXY
+  if (!cfg.proxyUrl) cfg.proxyUrl = process.env.HTTPS_PROXY || process.env.https_proxy || process.env.HTTP_PROXY || process.env.http_proxy || process.env.ALL_PROXY || '';
   if (!cfg.savePath) cfg.savePath = '';
   return cfg;
 }
 
 let CONFIG = loadConfig();
 let API_KEY = CONFIG.apiKey || '';
+let GOOGLE_KEY = CONFIG.googleApiKey || '';
+let OPENAI_KEY = CONFIG.openaiKey || '';
+let OPENAI_BASE = (CONFIG.openaiBaseUrl || 'https://api.openai.com/v1').replace(/\/+$/, '');
+let PROXY_URL = CONFIG.proxyUrl || '';
 
 // 用户保存路径（空则使用默认 output 目录）
 function getSavePath() {
@@ -175,7 +197,7 @@ async function pollTask(taskId, maxRetries = 120, interval = 5000) {
   for (let i = 0; i < maxRetries; i++) {
     await new Promise(r => setTimeout(r, interval));
 
-    const resp = await fetch(`${TASK_URL}/${taskId}`, {
+    const resp = await proxiedFetch(`${TASK_URL}/${taskId}`, {
       headers: { 'Authorization': `Bearer ${API_KEY}` }
     });
     const data = await resp.json();
@@ -196,7 +218,7 @@ async function pollTask(taskId, maxRetries = 120, interval = 5000) {
 
 async function downloadImage(imageUrl, index) {
   try {
-    const resp = await fetch(imageUrl);
+    const resp = await proxiedFetch(imageUrl);
     if (!resp.ok) throw new Error(`Download failed: ${resp.status}`);
     const buffer = await resp.buffer();
     const dir = ensureSaveDir();
@@ -209,6 +231,331 @@ async function downloadImage(imageUrl, index) {
   }
 }
 
+// 保存 base64 图片到本地，返回 /files/ 路径
+async function saveBase64Image(b64Data, mimeType, index) {
+  try {
+    const buffer = Buffer.from(b64Data, 'base64');
+    const ext = (mimeType || 'image/png').includes('jpeg') || (mimeType || '').includes('jpg') ? '.jpg' : '.png';
+    const dir = ensureSaveDir();
+    const filename = `gemini_${Date.now()}_${index}${ext}`;
+    fs.writeFileSync(path.join(dir, filename), buffer);
+    return `/files/${filename}`;
+  } catch (e) {
+    console.error('Save base64 failed:', e.message);
+    return null;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/*  Gemini (Google) 图像生成                                            */
+/* ------------------------------------------------------------------ */
+
+const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/interactions';
+
+// 将输入图片标准化为 {type:'image', data, mime_type}（支持 data URL 与 http URL）
+async function normalizeImagesForGemini(imagesBase64) {
+  const out = [];
+  for (const raw of imagesBase64) {
+    if (typeof raw !== 'string') continue;
+    if (raw.startsWith('data:')) {
+      const m = raw.match(/^data:([^;]+);base64,(.*)$/s);
+      if (m) out.push({ type: 'image', mime_type: m[1] || 'image/png', data: m[2] });
+    } else if (raw.startsWith('http')) {
+      try {
+        const resp = await proxiedFetch(raw);
+        const buf = await resp.buffer();
+        out.push({ type: 'image', mime_type: resp.headers.get('content-type') || 'image/png', data: buf.toString('base64') });
+      } catch (e) {
+        console.log('[GEMINI] skip remote image (fetch failed):', e.message);
+      }
+    }
+  }
+  return out;
+}
+
+// 由尺寸字符串推导 Gemini 的 aspect_ratio + image_size
+function geminiSizeParams(sizeStr) {
+  const sizeMap = { '1K': '1K', '2K': '2K', '4K': '4K' };
+  if (sizeMap[sizeStr]) return { aspect_ratio: '1:1', image_size: sizeStr };
+  const m = String(sizeStr).match(/(\d+)\s*[*x]\s*(\d+)/i);
+  if (m) {
+    const w = +m[1], h = +m[2];
+    const ratio = simplifyRatio(w, h);
+    const maxDim = Math.max(w, h);
+    let image_size = '1K';
+    if (maxDim >= 3500) image_size = '4K';
+    else if (maxDim >= 1800) image_size = '2K';
+    return { aspect_ratio: ratio, image_size };
+  }
+  return { aspect_ratio: '1:1', image_size: '1K' };
+}
+function simplifyRatio(w, h) {
+  const g = (a, b) => b ? g(b, a % b) : a;
+  const d = g(w, h);
+  return `${w / d}:${h / d}`;
+}
+
+// 从 Gemini 响应中稳健地提取所有图片（base64）与文本
+function extractGeminiImages(data) {
+  const images = []; // {data, mimeType}
+  const texts  = [];
+  const seen = new Set();
+
+  const pushImage = (b64, mime) => {
+    if (!b64 || seen.has(b64)) return;
+    seen.add(b64);
+    images.push({ data: b64, mimeType: mime || 'image/png' });
+  };
+  const pushText = (t) => { if (t) texts.push(t); };
+
+  // 1) 便捷字段 output_image / outputImage
+  const oi = data.output_image || data.outputImage;
+  if (oi && oi.data) pushImage(oi.data, oi.mime_type || oi.mimeType);
+
+  // 2) 遍历 steps
+  const steps = data.steps || data.interactions || [];
+  for (const step of steps) {
+    const blocks = step.content || step.summary || [];
+    for (const b of (Array.isArray(blocks) ? blocks : [])) {
+      if (b.type === 'image' && b.data) {
+        pushImage(b.data, b.mime_type || b.mimeType);
+      } else if (b.type === 'text' && b.text) {
+        pushText(b.text);
+      }
+    }
+  }
+  // 3) output_text / outputText
+  const ot = data.output_text || data.outputText;
+  if (ot && !texts.length) pushText(ot);
+
+  return { images, texts };
+}
+
+// Gemini 生成主流程，返回 {images, texts, usage, requestId}
+async function generateGemini(model, prompt, imagesBase64, options, mode) {
+  const input = [];
+  if (prompt) input.push({ type: 'text', text: prompt });
+  const normImgs = await normalizeImagesForGemini(imagesBase64);
+  for (const im of normImgs) input.push(im);
+
+  const body = { model, input };
+
+  // response_format
+  const sp = geminiSizeParams(options.size || options.aspect_ratio || '1K');
+  const aspect = options.aspect_ratio || sp.aspect_ratio;
+  body.response_format = { type: 'image', aspect_ratio: aspect };
+  // 0.5K 仅 3.1 Flash 支持；4K 仅文生图/编辑适用，这里统一按用户选择
+  if (options.image_size) body.response_format.image_size = options.image_size;
+  else if (sp.image_size) body.response_format.image_size = sp.image_size;
+
+  // 思考级别（仅 3.1 Flash）
+  if (options.thinking_level) {
+    body.generation_config = { thinking_level: options.thinking_level };
+  }
+
+  console.log(`[GEMINI REQ] model=${model} images=${normImgs.length} aspect=${aspect} size=${body.response_format.image_size} prompt="${(prompt||'').substring(0,50)}..."`);
+
+  const resp = await proxiedFetch(GEMINI_URL, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-goog-api-key': GOOGLE_KEY,
+    },
+    body: JSON.stringify(body),
+  });
+
+  const text = await resp.text();
+  let data;
+  try { data = JSON.parse(text); } catch (_) { data = {}; }
+
+  if (!resp.ok) {
+    const msg = data.error?.message || data.message || text.substring(0, 300);
+    const err = new Error(`Gemini API error (${resp.status}): ${msg}`);
+    err.code = data.error?.code || resp.status;
+    throw err;
+  }
+
+  const { images: rawImages, texts } = extractGeminiImages(data);
+
+  const images = [];
+  let idx = 0;
+  for (const im of rawImages) {
+    const localPath = await saveBase64Image(im.data, im.mimeType, idx++);
+    images.push({ url: localPath || '', localPath });
+  }
+
+  console.log(`[GEMINI DONE] ${images.length} image(s) generated`);
+
+  return {
+    images,
+    texts,
+    usage: { image_count: images.length },
+    requestId: data.name || data.id || ''
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/*  OpenAI (GPT-Image) 图像生成                                         */
+/* ------------------------------------------------------------------ */
+
+// 接口地址由 OPENAI_BASE（可配置）派生，便于使用代理/中转
+function openaiGenUrl()  { return `${OPENAI_BASE}/images/generations`; }
+function openaiEditUrl() { return `${OPENAI_BASE}/images/edits`; }
+
+// 由尺寸字符串推导 OpenAI 支持的 size（gpt-image-1: 1024x1024 / 1536x1024 / 1024x1536 / auto）
+function openaiSize(sizeStr) {
+  const s = String(sizeStr || '').toLowerCase();
+  const map = { '1k': '1024x1024', '2k': '1024x1024', '4k': '1024x1024' };
+  if (map[s]) return map[s];
+  const m = String(sizeStr).match(/(\d+)\s*[*x]\s*(\d+)/i);
+  if (m) {
+    const w = +m[1], h = +m[2];
+    const ratio = w / h;
+    // 横图 3:2 / 16:9
+    if (ratio >= 1.3) return '1536x1024';
+    // 竖图 2:3 / 9:16
+    if (ratio <= 0.77) return '1024x1536';
+    return '1024x1024';
+  }
+  return '1024x1024';
+}
+
+// 构建 multipart/form-data（手写 boundary，避免额外依赖）
+function buildMultipart(fields) {
+  const boundary = '----WanxiangBoundary' + Math.random().toString(16).slice(2);
+  const parts = [];
+  for (const f of fields) {
+    parts.push(`--${boundary}\r\n`);
+    if (f.filename) {
+      parts.push(`Content-Disposition: form-data; name="${f.name}"; filename="${f.filename}"\r\n`);
+      parts.push(`Content-Type: ${f.contentType || 'application/octet-stream'}\r\n\r\n`);
+      parts.push(f.value);          // Buffer
+      parts.push('\r\n');
+    } else {
+      parts.push(`Content-Disposition: form-data; name="${f.name}"\r\n\r\n`);
+      parts.push(`${f.value}\r\n`); // string
+    }
+  }
+  parts.push(`--${boundary}--\r\n`);
+  // 合并为 Buffer
+  const buffers = parts.map(p => Buffer.isBuffer(p) ? p : Buffer.from(p, 'utf8'));
+  return { body: Buffer.concat(buffers), contentType: `multipart/form-data; boundary=${boundary}` };
+}
+
+// Gemini 主流程，返回 {images, texts, usage, requestId}
+async function generateOpenAI(model, prompt, imagesBase64, options, mode) {
+  const n = Math.min(Math.max(parseInt(options.n) || 1, 1), 10);
+  const size = openaiSize(options.size);
+
+  const hasInputImages = imagesBase64 && imagesBase64.length > 0;
+  console.log(`[OPENAI REQ] model=${model} mode=${mode} n=${n} size=${size} images=${imagesBase64.length} prompt="${(prompt||'').substring(0,50)}..."`);
+
+  let rawFetch, apiEndpoint;
+  if (hasInputImages) {
+    // ---------- 图像编辑：/v1/images/edits (multipart) ----------
+    // gpt-image-1 edits 每次请求 1 张图 + 可选 mask；这里取第一张
+    const fields = [
+      { name: 'model', value: model },
+      { name: 'prompt', value: prompt || '' },
+      { name: 'n', value: String(n) },
+      { name: 'size', value: size },
+    ];
+    // 把第一张输入图转成 PNG Buffer（统一为 image/png）
+    const raw0 = imagesBase64[0];
+    let b64 = raw0, mime = 'image/png';
+    if (typeof raw0 === 'string') {
+      if (raw0.startsWith('data:')) {
+        const mm = raw0.match(/^data:([^;]+);base64,(.*)$/s);
+        if (mm) { mime = mm[1]; b64 = mm[2]; }
+      } else if (raw0.startsWith('http')) {
+        const r = await proxiedFetch(raw0);
+        const buf = await r.buffer();
+        b64 = buf.toString('base64');
+        mime = r.headers.get('content-type') || 'image/png';
+      }
+    }
+    fields.push({
+      name: 'image', filename: 'input.png',
+      contentType: 'image/png',
+      value: Buffer.from(b64, 'base64')
+    });
+
+    const { body, contentType } = buildMultipart(fields);
+    apiEndpoint = openaiEditUrl();
+    rawFetch = proxiedFetch(apiEndpoint, {
+      method: 'POST',
+      headers: { 'Authorization': `Bearer ${OPENAI_KEY}`, 'Content-Type': contentType },
+      body
+    });
+  } else {
+    // ---------- 文生图：/v1/images/generations (JSON) ----------
+    const body = {
+      model,
+      prompt: prompt || '',
+      n,
+      size,
+    };
+    if (options.quality) body.quality = options.quality;
+    apiEndpoint = openaiGenUrl();
+    rawFetch = proxiedFetch(apiEndpoint, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${OPENAI_KEY}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(body),
+    });
+  }
+
+  let resp;
+  try {
+    resp = await rawFetch;
+  } catch (netErr) {
+    // 网络层错误（DNS / 连接被重置 / TLS / 超时 / 代理）—— 完整透传真实原因
+    const reason = netErr.message || String(netErr);
+    console.error(`[OPENAI NET ERROR] ${reason}`, netErr.code || '');
+    const friendly = `无法连接到 OpenAI 接口：${reason}。\n` +
+      `可能原因：① 国内无法直连 api.openai.com，请在「设置」中填写可用的 OpenAI 接口地址（代理/中转）；② 网络代理未开启。`;
+    const err = new Error(friendly);
+    err.code = netErr.code || 'NETWORK_ERROR';
+    throw err;
+  }
+
+  const text = await resp.text();
+  let data;
+  try { data = JSON.parse(text); } catch (_) { data = {}; }
+
+  if (!resp.ok) {
+    const msg = data.error?.message || data.message || text.substring(0, 300);
+    const err = new Error(`OpenAI API error (${resp.status}): ${msg}`);
+    err.code = data.error?.code || resp.status;
+    throw err;
+  }
+
+  // gpt-image-1 返回 data[].b64_json；dall-e 返回 data[].url
+  const images = [];
+  const arr = data.data || [];
+  let idx = 0;
+  for (const item of arr) {
+    if (item.b64_json) {
+      const localPath = await saveBase64Image(item.b64_json, 'image/png', idx++);
+      images.push({ url: localPath || '', localPath });
+    } else if (item.url) {
+      const localPath = await downloadImage(item.url, images.length);
+      images.push({ url: item.url, localPath });
+    }
+  }
+
+  console.log(`[OPENAI DONE] ${images.length} image(s) generated (${apiEndpoint})`);
+
+  return {
+    images,
+    texts: [],
+    usage: { image_count: images.length },
+    requestId: data.id || ''
+  };
+}
+
 /* ------------------------------------------------------------------ */
 /*  路由：获取状态（API Key + 保存路径）                                 */
 /* ------------------------------------------------------------------ */
@@ -217,6 +564,12 @@ app.get('/api/status', (req, res) => {
   res.json({
     configured: !!API_KEY,
     keyPreview: API_KEY ? API_KEY.substring(0, 8) + '...' : 'Not configured',
+    googleConfigured: !!GOOGLE_KEY,
+    googleKeyPreview: GOOGLE_KEY ? GOOGLE_KEY.substring(0, 8) + '...' : 'Not configured',
+    openaiConfigured: !!OPENAI_KEY,
+    openaiKeyPreview: OPENAI_KEY ? OPENAI_KEY.substring(0, 8) + '...' : 'Not configured',
+    proxyConfigured: !!PROXY_URL,
+    proxyPreview: PROXY_URL || '',
     savePath: getSavePath(),
     savePathIsDefault: !CONFIG.savePath
   });
@@ -238,12 +591,79 @@ app.post('/api/save-key', (req, res) => {
 });
 
 /* ------------------------------------------------------------------ */
+/*  路由：保存 Google API Key                                           */
+/* ------------------------------------------------------------------ */
+
+app.post('/api/save-google-key', (req, res) => {
+  const { apiKey } = req.body;
+  if (!apiKey || typeof apiKey !== 'string') {
+    return res.status(400).json({ error: 'Invalid API Key' });
+  }
+  GOOGLE_KEY = apiKey.trim();
+  CONFIG.googleApiKey = GOOGLE_KEY;
+  saveConfigFile();
+  res.json({ success: true, keyPreview: GOOGLE_KEY.substring(0, 8) + '...' });
+});
+
+/* ------------------------------------------------------------------ */
+/*  路由：保存 OpenAI API Key                                          */
+/* ------------------------------------------------------------------ */
+
+app.post('/api/save-openai-key', (req, res) => {
+  const { apiKey } = req.body;
+  if (!apiKey || typeof apiKey !== 'string') {
+    return res.status(400).json({ error: 'Invalid API Key' });
+  }
+  OPENAI_KEY = apiKey.trim();
+  CONFIG.openaiKey = OPENAI_KEY;
+  saveConfigFile();
+  res.json({ success: true, keyPreview: OPENAI_KEY.substring(0, 8) + '...' });
+});
+
+/* ------------------------------------------------------------------ */
+/*  路由：保存 OpenAI 接口地址 (Base URL)                              */
+/* ------------------------------------------------------------------ */
+
+app.post('/api/save-openai-baseurl', (req, res) => {
+  let { baseUrl } = req.body;
+  if (typeof baseUrl !== 'string') {
+    return res.status(400).json({ error: 'Invalid baseUrl' });
+  }
+  baseUrl = baseUrl.trim().replace(/\/+$/, '');
+  if (!baseUrl) baseUrl = 'https://api.openai.com/v1';
+  OPENAI_BASE = baseUrl;
+  CONFIG.openaiBaseUrl = baseUrl;
+  saveConfigFile();
+  res.json({ success: true, baseUrl });
+});
+
+/* ------------------------------------------------------------------ */
+/*  路由：保存 HTTP/HTTPS 代理地址（Clash / V2Ray 等）                   */
+/* ------------------------------------------------------------------ */
+
+app.post('/api/save-proxy', (req, res) => {
+  let { proxyUrl } = req.body;
+  if (typeof proxyUrl !== 'string') {
+    return res.status(400).json({ error: 'Invalid proxyUrl' });
+  }
+  proxyUrl = proxyUrl.trim();
+  PROXY_URL = proxyUrl;
+  CONFIG.proxyUrl = proxyUrl;
+  saveConfigFile();
+  res.json({ success: true, proxyUrl, active: !!proxyUrl });
+});
+
+/* ------------------------------------------------------------------ */
 /*  路由：配置（读取 / 更新保存路径）                                    */
 /* ------------------------------------------------------------------ */
 
 function saveConfigFile() {
   fs.writeFileSync(configPath, JSON.stringify({
     apiKey: CONFIG.apiKey || '',
+    googleApiKey: CONFIG.googleApiKey || '',
+    openaiKey: CONFIG.openaiKey || '',
+    openaiBaseUrl: CONFIG.openaiBaseUrl || '',
+    proxyUrl: CONFIG.proxyUrl || '',
     savePath: CONFIG.savePath || ''
   }, null, 2));
 }
@@ -252,7 +672,9 @@ app.get('/api/config', (req, res) => {
   res.json({
     savePath: getSavePath(),
     savePathIsDefault: !CONFIG.savePath,
-    defaultPath: path.join(__dirname, 'output')
+    defaultPath: path.join(__dirname, 'output'),
+    openaiBaseUrl: OPENAI_BASE,
+    proxyUrl: PROXY_URL
   });
 });
 
@@ -347,15 +769,30 @@ app.delete('/api/history/:name', (req, res) => {
 
 app.post('/api/generate', upload.array('images', 9), async (req, res) => {
   try {
-    if (!API_KEY) {
-      return res.status(400).json({ error: 'API Key not configured. Please set it first.' });
-    }
-
     // 解析表单字段
-    const mode      = req.body.mode || 'text2img';        // text2img | edit | sequential | interleave
-    const model     = req.body.model || 'wan2.7-image-pro';
-    const prompt    = req.body.prompt || '';
-    const options   = JSON.parse(req.body.options || '{}');
+    const provider = req.body.provider || 'wanxiang';     // wanxiang | google | openai
+    const mode     = req.body.mode || 'text2img';         // text2img | edit | sequential | interleave
+    const defaultModel = provider === 'google' ? 'gemini-3.1-flash-image'
+                       : provider === 'openai' ? 'gpt-image-1'
+                       : 'wan2.7-image-pro';
+    const model    = req.body.model || defaultModel;
+    const prompt   = req.body.prompt || '';
+    const options  = JSON.parse(req.body.options || '{}');
+
+    // 服务商鉴权检查
+    if (provider === 'google') {
+      if (!GOOGLE_KEY) {
+        return res.status(400).json({ error: 'Google API Key not configured. Please set it first.' });
+      }
+    } else if (provider === 'openai') {
+      if (!OPENAI_KEY) {
+        return res.status(400).json({ error: 'OpenAI API Key not configured. Please set it first.' });
+      }
+    } else {
+      if (!API_KEY) {
+        return res.status(400).json({ error: 'API Key not configured. Please set it first.' });
+      }
+    }
 
     // 将上传的图片转为 base64
     const imagesBase64 = [];
@@ -381,17 +818,30 @@ app.post('/api/generate', upload.array('images', 9), async (req, res) => {
       } catch (_) {}
     }
 
+    // ---------- Google (Gemini) 分支 ----------
+    if (provider === 'google') {
+      const result = await generateGemini(model, prompt, imagesBase64, options, mode);
+      return res.json({ success: true, ...result });
+    }
+
+    // ---------- OpenAI (GPT-Image) 分支 ----------
+    if (provider === 'openai') {
+      const result = await generateOpenAI(model, prompt, imagesBase64, options, mode);
+      return res.json({ success: true, ...result });
+    }
+
+    // ---------- 万相（默认）分支 ----------
     // 构建请求体
     const body = buildRequestBody(mode, model, prompt, imagesBase64, options);
 
     console.log(`[REQ] mode=${mode} model=${model} images=${imagesBase64.length} prompt="${prompt.substring(0, 50)}..."`);
 
-    // ---------- 尝试同步调用 ----------
+    // 尝试同步调用
     let syncSuccess = false;
     let result = null;
 
     try {
-      const syncResp = await fetch(SYNC_URL, {
+      const syncResp = await proxiedFetch(SYNC_URL, {
         method: 'POST',
         headers: {
           'Content-Type':  'application/json',
@@ -403,26 +853,23 @@ app.post('/api/generate', upload.array('images', 9), async (req, res) => {
       const syncData = await syncResp.json();
 
       if (syncData.output?.choices) {
-        // 同步成功
         syncSuccess = true;
         result = syncData;
       } else if (syncData.output?.task_id) {
-        // 某些模型/场景会自动进入异步模式，返回 task_id
         console.log(`[ASYNC] Sync API returned task_id: ${syncData.output.task_id}, polling...`);
         result = await pollTask(syncData.output.task_id);
         syncSuccess = true;
       } else if (syncData.code || syncData.message) {
-        // 同步接口报错 → 尝试异步
         console.log(`[SYNC FAIL] ${syncData.code}: ${syncData.message}, trying async API...`);
       }
     } catch (e) {
       console.log(`[SYNC ERROR] ${e.message}, trying async API...`);
     }
 
-    // ---------- 如果同步失败，尝试异步调用 ----------
+    // 如果同步失败，尝试异步调用
     if (!syncSuccess) {
       console.log('[ASYNC] Creating async task...');
-      const asyncResp = await fetch(ASYNC_URL, {
+      const asyncResp = await proxiedFetch(ASYNC_URL, {
         method: 'POST',
         headers: {
           'Content-Type':    'application/json',
@@ -450,24 +897,17 @@ app.post('/api/generate', upload.array('images', 9), async (req, res) => {
       result = await pollTask(taskId);
     }
 
-    // ---------- 处理结果 ----------
+    // 处理结果
     const images = [];
     const texts  = [];
-
-    // 异步返回格式：output.choices[].message.content[]
-    // 同步返回格式：output.choices[].message.content[]
     const choices = result.output?.choices || [];
 
     for (const choice of choices) {
       const contents = choice.message?.content || [];
       for (const item of contents) {
         if (item.type === 'image' && item.image) {
-          // 下载图片到本地
           const localPath = await downloadImage(item.image, images.length);
-          images.push({
-            url: item.image,
-            localPath: localPath
-          });
+          images.push({ url: item.image, localPath });
         } else if (item.type === 'text' && item.text) {
           texts.push(item.text);
         }
@@ -504,7 +944,10 @@ function startServer(port) {
     console.log('       Wanxiang Image Studio');
     console.log('  ====================================================');
     console.log(`  URL:  http://localhost:${actual}`);
-    console.log(`  API:  ${API_KEY ? 'Configured (' + API_KEY.substring(0, 8) + '...)' : 'Not configured - set it in the web page'}`);
+    console.log(`  Wanxiang API: ${API_KEY ? 'Configured (' + API_KEY.substring(0, 8) + '...)' : 'Not configured'}`);
+    console.log(`  Google API:   ${GOOGLE_KEY ? 'Configured (' + GOOGLE_KEY.substring(0, 8) + '...)' : 'Not configured'}`);
+    console.log(`  OpenAI API:   ${OPENAI_KEY ? 'Configured (' + OPENAI_KEY.substring(0, 8) + '...)' : 'Not configured'}`);
+    console.log(`  Proxy:        ${PROXY_URL ? PROXY_URL : 'Not configured'}`);
     console.log('  ====================================================');
     console.log('');
 

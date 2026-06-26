@@ -173,6 +173,39 @@
       padding: 4px;
       border-radius: 10px;
     }
+    /* Provider tabs */
+    .provider-tabs {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 16px;
+      background: var(--bg2);
+      padding: 4px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+    }
+    .provider-tab {
+      flex: 1;
+      padding: 11px 12px;
+      text-align: center;
+      border-radius: 9px;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text2);
+      transition: .25s;
+      border: none;
+      background: transparent;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .provider-tab:hover { color: var(--text); background: var(--bg3); }
+    .provider-tab.active {
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      color: #fff;
+      box-shadow: 0 2px 12px rgba(108,92,231,.4);
+    }
     .mode-tab {
       flex: 1;
       padding: 10px 12px;
@@ -868,6 +901,22 @@
     <!-- Left: Controls -->
     <div class="panel panel-left">
 
+      <!-- Provider Selection -->
+      <div class="form-section">
+        <label class="form-label">模型服务商</label>
+        <div class="provider-tabs">
+          <button class="provider-tab active" data-provider="wanxiang">
+            <span style="font-size:16px;">🎨</span> 万相（阿里云）
+          </button>
+          <button class="provider-tab" data-provider="google">
+            <span style="font-size:16px;">✦</span> Google Gemini
+          </button>
+          <button class="provider-tab" data-provider="openai">
+            <span style="font-size:16px;">🅖</span> OpenAI GPT
+          </button>
+        </div>
+      </div>
+
       <!-- Mode Selection -->
       <div class="form-section">
         <label class="form-label">生成模式</label>
@@ -881,11 +930,7 @@
       <!-- Model Selection -->
       <div class="form-section">
         <label class="form-label">模型选择</label>
-        <select id="modelSelect">
-          <option value="wan2.7-image-pro">wan2.7-image-pro（专业版，支持4K）</option>
-          <option value="wan2.7-image">wan2.7-image（快速版）</option>
-          <option value="wan2.6-image">wan2.6-image（图文混排）</option>
-        </select>
+        <select id="modelSelect"></select>
       </div>
 
       <!-- Prompt -->
@@ -1031,7 +1076,7 @@
       </div>
       <div>
         <h3>设置</h3>
-        <div class="settings-sub">管理您的 API Key 与存储位置</div>
+        <div class="settings-sub">管理您的 API Key（万相 / Google）与存储位置</div>
       </div>
     </div>
 
@@ -1062,7 +1107,101 @@
       </div>
     </div>
 
-    <!-- Card 2: Save Path -->
+    <!-- Card 2: Google API Key -->
+    <div class="settings-card">
+      <div class="settings-card-head">
+        <div class="icon-badge">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2l2.4 7.4H22l-6 4.6 2.3 7.4-6.3-4.6L5.7 21.4 8 14l-6-4.6h7.6z"/>
+          </svg>
+        </div>
+        <div class="settings-card-titles">
+          <div class="t">Google API Key</div>
+          <div class="s">Gemini 图像生成密钥（可选）</div>
+        </div>
+      </div>
+      <div class="settings-input-row">
+        <input type="password" id="settingsGoogleKeyInput" placeholder="AIzaSyxxxxxxxxxxxxxxxx">
+        <button class="btn-sm btn-primary" onclick="saveSettingsGoogleKey()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;"><polyline points="20 6 9 17 4 12"/></svg>
+          更新 Key
+        </button>
+      </div>
+      <div class="settings-hint">获取地址：<a href="https://aistudio.google.com/app/apikey" target="_blank" style="color:var(--accent2)">Google AI Studio</a></div>
+      <div class="verify-status no" id="verifyStatusGoogle">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+        <span id="verifyTextGoogle">未配置</span>
+      </div>
+    </div>
+
+    <!-- Card 3: OpenAI API Key -->
+    <div class="settings-card">
+      <div class="settings-card-head">
+        <div class="icon-badge">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9"/>
+            <path d="M8 12h8M12 8v8"/>
+          </svg>
+        </div>
+        <div class="settings-card-titles">
+          <div class="t">OpenAI API Key</div>
+          <div class="s">GPT-Image 图像生成密钥（可选）</div>
+        </div>
+      </div>
+      <div class="settings-input-row">
+        <input type="password" id="settingsOpenAIKeyInput" placeholder="sk-xxxxxxxxxxxxxxxx">
+        <button class="btn-sm btn-primary" onclick="saveSettingsOpenAIKey()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;"><polyline points="20 6 9 17 4 12"/></svg>
+          更新 Key
+        </button>
+      </div>
+      <div class="settings-hint">获取地址：<a href="https://platform.openai.com/api-keys" target="_blank" style="color:var(--accent2)">OpenAI Platform</a></div>
+      <div class="verify-status no" id="verifyStatusOpenAI">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+        <span id="verifyTextOpenAI">未配置</span>
+      </div>
+
+      <!-- OpenAI Base URL (代理/中转地址) -->
+      <div style="margin-top:14px;">
+        <label class="form-label" style="font-size:12px;margin-bottom:6px;">接口地址（Base URL）<span style="color:var(--danger);">国内建议填写可用的代理/中转地址</span></label>
+        <div class="settings-input-row">
+          <input type="text" id="settingsOpenAIBaseInput" placeholder="https://api.openai.com/v1">
+          <button class="btn-sm btn-ghost" onclick="resetOpenAIBase()">官方</button>
+          <button class="btn-sm btn-primary" onclick="saveSettingsOpenAIBase()">更新</button>
+        </div>
+        <div class="settings-hint" id="openaiBaseHint">默认官方地址。如遇连接失败，请填入第三方中转地址（需以 /v1 结尾）。</div>
+      </div>
+    </div>
+
+    <!-- Card 4: Network Proxy -->
+    <div class="settings-card">
+      <div class="settings-card-head">
+        <div class="icon-badge">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10"/>
+            <line x1="2" y1="12" x2="22" y2="12"/>
+            <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
+          </svg>
+        </div>
+        <div class="settings-card-titles">
+          <div class="t">网络代理</div>
+          <div class="s">用于访问 Google / OpenAI（国内必需）</div>
+        </div>
+      </div>
+      <div class="settings-input-row">
+        <input type="text" id="settingsProxyInput" placeholder="留空=不使用代理">
+        <button class="btn-sm btn-ghost" onclick="setProxyClashDefault()">Clash</button>
+        <button class="btn-sm btn-ghost" onclick="clearProxy()">清除</button>
+        <button class="btn-sm btn-primary" onclick="saveSettingsProxy()">更新</button>
+      </div>
+      <div class="settings-hint" id="proxyHint">Clash/V2Ray 等的系统代理对本应用无效，需在此显式填写。Clash 默认：<b>http://127.0.0.1:7890</b></div>
+      <div class="verify-status no" id="verifyStatusProxy">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+        <span id="verifyTextProxy">未启用代理</span>
+      </div>
+    </div>
+
+    <!-- Card 5: Save Path -->
     <div class="settings-card">
       <div class="settings-card-head">
         <div class="icon-badge">
@@ -1130,7 +1269,26 @@
 <script>
   /* ===== State ===== */
   let currentMode = 'text2img';
+  let currentProvider = 'wanxiang';
   let uploadedFiles = [];  // { file, dataUrl }
+
+  // 各服务商可选模型
+  const MODELS = {
+    wanxiang: [
+      { value: 'wan2.7-image-pro', label: 'wan2.7-image-pro（专业版，支持4K）' },
+      { value: 'wan2.7-image',     label: 'wan2.7-image（快速版）' },
+      { value: 'wan2.6-image',     label: 'wan2.6-image（图文混排）' },
+    ],
+    google: [
+      { value: 'gemini-3.1-flash-image', label: 'Gemini 3.1 Flash Image（Nano Banana 2，推荐）' },
+      { value: 'gemini-3-pro-image',     label: 'Gemini 3 Pro Image（Nano Banana Pro，专业）' },
+      { value: 'gemini-2.5-flash-image', label: 'Gemini 2.5 Flash Image（Nano Banana，快速）' },
+    ],
+    openai: [
+      { value: 'gpt-image-1', label: 'GPT-Image-1（推荐，高质量）' },
+      { value: 'dall-e-3',    label: 'DALL·E 3（仅文生图）' },
+    ]
+  };
 
   /* ===== Theme ===== */
   function applyTheme(theme) {
@@ -1152,24 +1310,68 @@
   /* ===== Init ===== */
   document.addEventListener('DOMContentLoaded', () => {
     checkApiStatus();
+    setupProviderTabs();
     setupModeTabs();
     setupUpload();
     setupModelChange();
+    refreshModelList();
   });
 
+  /* ===== Provider Tabs ===== */
+  function setupProviderTabs() {
+    document.querySelectorAll('.provider-tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        document.querySelectorAll('.provider-tab').forEach(t => t.classList.remove('active'));
+        tab.classList.add('active');
+        currentProvider = tab.dataset.provider;
+        refreshModelList();
+        updateUIForMode();
+        // 提示当前服务商是否已配置
+        checkApiStatus();
+      });
+    });
+  }
+  function refreshModelList() {
+    const sel = document.getElementById('modelSelect');
+    const prev = sel.value;
+    const list = MODELS[currentProvider] || [];
+    sel.innerHTML = list.map(m => `<option value="${m.value}">${m.label}</option>`).join('');
+    // 尽量保持选择
+    if (list.some(m => m.value === prev)) sel.value = prev;
+    updateUIForMode();
+  }
+
   /* ===== API Status ===== */
+  // apiKeyStatus 缓存各服务商状态，供切换提示
+  let _statusCache = { wanxiang: false, google: false, openai: false, proxy: false, proxyPreview: '' };
+  // 各服务商显示名与对应 status 字段映射
+  const PROVIDER_META = {
+    wanxiang: { name: '万相',     okKey: 'configured',       previewKey: 'keyPreview' },
+    google:   { name: 'Google',   okKey: 'googleConfigured', previewKey: 'googleKeyPreview' },
+    openai:   { name: 'OpenAI',   okKey: 'openaiConfigured', previewKey: 'openaiKeyPreview' },
+  };
   async function checkApiStatus() {
     try {
       const resp = await fetch('/api/status');
       const data = await resp.json();
-      const dot = document.getElementById('apiDot');
+      _statusCache = {
+        wanxiang: !!data.configured,
+        google:   !!data.googleConfigured,
+        openai:   !!data.openaiConfigured,
+        proxy:    !!data.proxyConfigured,
+        proxyPreview: data.proxyPreview || ''
+      };
+      const dot  = document.getElementById('apiDot');
       const text = document.getElementById('apiStatusText');
-      if (data.configured) {
+      const meta = PROVIDER_META[currentProvider] || PROVIDER_META.wanxiang;
+      const ok = !!data[meta.okKey];
+      const preview = data[meta.previewKey];
+      if (ok) {
         dot.className = 'api-dot ok';
-        text.textContent = `已配置 (${data.keyPreview})`;
+        text.textContent = `${meta.name} 已配置 (${preview})`;
       } else {
         dot.className = 'api-dot fail';
-        text.textContent = '未配置';
+        text.textContent = `${meta.name} 未配置`;
       }
     } catch (e) {
       document.getElementById('apiDot').className = 'api-dot fail';
@@ -1216,9 +1418,148 @@
       document.getElementById('settingsSavePath').value = data.savePathIsDefault ? '' : data.savePath;
       document.getElementById('savePathHint').textContent =
         data.savePathIsDefault ? `默认保存到：${data.defaultPath}` : `当前保存到：${data.savePath}`;
+      // OpenAI Base URL
+      const baseInput = document.getElementById('settingsOpenAIBaseInput');
+      const base = data.openaiBaseUrl || 'https://api.openai.com/v1';
+      baseInput.value = base === 'https://api.openai.com/v1' ? '' : base;
+      document.getElementById('openaiBaseHint').textContent =
+        `当前：${base}` + (base === 'https://api.openai.com/v1' ? '（官方，国内可能无法直连）' : '（自定义中转）');
+      // Proxy
+      document.getElementById('settingsProxyInput').value = data.proxyUrl || '';
     } catch (e) {}
+    updateVerifyStatusProxy();
     // 根据是否配置更新验证状态徽章
     updateVerifyStatus();
+    updateVerifyStatusGoogle();
+    updateVerifyStatusOpenAI();
+  }
+  function updateVerifyStatusOpenAI() {
+    const box   = document.getElementById('verifyStatusOpenAI');
+    const txt   = document.getElementById('verifyTextOpenAI');
+    const input = document.getElementById('settingsOpenAIKeyInput');
+    const configured = _statusCache.openai;
+    if (configured) {
+      box.className = 'verify-status ok';
+      txt.innerHTML = '已配置：验证通过';
+      input.placeholder = '已配置，如需修改请输入新 Key';
+    } else {
+      box.className = 'verify-status no';
+      txt.textContent = '未配置';
+      input.placeholder = 'sk-xxxxxxxxxxxxxxxx';
+    }
+  }
+  async function saveSettingsOpenAIKey() {
+    const key = document.getElementById('settingsOpenAIKeyInput').value.trim();
+    if (!key) { showToast('请输入 OpenAI API Key', 'error'); return; }
+    try {
+      const resp = await fetch('/api/save-openai-key', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ apiKey: key })
+      });
+      const data = await resp.json();
+      if (data.success) {
+        document.getElementById('settingsOpenAIKeyInput').value = '';
+        await checkApiStatus();
+        updateVerifyStatusOpenAI();
+        showToast('OpenAI API Key 已保存', 'success');
+      } else {
+        showToast(data.error || '保存失败', 'error');
+      }
+    } catch (e) { showToast('保存失败: ' + e.message, 'error'); }
+  }
+  async function saveSettingsOpenAIBase() {
+    const baseUrl = document.getElementById('settingsOpenAIBaseInput').value.trim();
+    try {
+      const resp = await fetch('/api/save-openai-baseurl', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ baseUrl })
+      });
+      const data = await resp.json();
+      if (data.success) {
+        document.getElementById('openaiBaseHint').textContent = `当前：${data.baseUrl}（自定义中转）`;
+        showToast('OpenAI 接口地址已更新', 'success');
+      } else {
+        showToast(data.error || '保存失败', 'error');
+      }
+    } catch (e) { showToast('保存失败: ' + e.message, 'error'); }
+  }
+  function resetOpenAIBase() {
+    document.getElementById('settingsOpenAIBaseInput').value = '';
+    saveSettingsOpenAIBase();
+  }
+  function updateVerifyStatusProxy() {
+    const box = document.getElementById('verifyStatusProxy');
+    const txt = document.getElementById('verifyTextProxy');
+    if (_statusCache.proxy) {
+      box.className = 'verify-status ok';
+      txt.textContent = `已启用：${_statusCache.proxyPreview}`;
+    } else {
+      box.className = 'verify-status no';
+      txt.textContent = '未启用代理';
+    }
+  }
+  async function saveSettingsProxy() {
+    const proxyUrl = document.getElementById('settingsProxyInput').value.trim();
+    try {
+      const resp = await fetch('/api/save-proxy', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ proxyUrl })
+      });
+      const data = await resp.json();
+      if (data.success) {
+        await checkApiStatus();
+        updateVerifyStatusProxy();
+        showToast(data.active ? `代理已启用：${proxyUrl}` : '代理已关闭', 'success');
+      } else {
+        showToast(data.error || '保存失败', 'error');
+      }
+    } catch (e) { showToast('保存失败: ' + e.message, 'error'); }
+  }
+  function setProxyClashDefault() {
+    document.getElementById('settingsProxyInput').value = 'http://127.0.0.1:7890';
+    saveSettingsProxy();
+  }
+  function clearProxy() {
+    document.getElementById('settingsProxyInput').value = '';
+    saveSettingsProxy();
+  }
+  function updateVerifyStatusGoogle() {
+    const box   = document.getElementById('verifyStatusGoogle');
+    const txt   = document.getElementById('verifyTextGoogle');
+    const input = document.getElementById('settingsGoogleKeyInput');
+    const configured = _statusCache.google;
+    if (configured) {
+      box.className = 'verify-status ok';
+      txt.innerHTML = '已配置：验证通过';
+      input.placeholder = '已配置，如需修改请输入新 Key';
+    } else {
+      box.className = 'verify-status no';
+      txt.textContent = '未配置';
+      input.placeholder = 'AIzaSyxxxxxxxxxxxxxxxx';
+    }
+  }
+  async function saveSettingsGoogleKey() {
+    const key = document.getElementById('settingsGoogleKeyInput').value.trim();
+    if (!key) { showToast('请输入 Google API Key', 'error'); return; }
+    try {
+      const resp = await fetch('/api/save-google-key', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ apiKey: key })
+      });
+      const data = await resp.json();
+      if (data.success) {
+        document.getElementById('settingsGoogleKeyInput').value = '';
+        await checkApiStatus();
+        updateVerifyStatusGoogle();
+        showToast('Google API Key 已保存', 'success');
+      } else {
+        showToast(data.error || '保存失败', 'error');
+      }
+    } catch (e) { showToast('保存失败: ' + e.message, 'error'); }
   }
   function updateVerifyStatus() {
     const box   = document.getElementById('verifyStatus');
@@ -1408,6 +1749,9 @@
     const imgCountHint = document.getElementById('imgCountHint');
     const model = document.getElementById('modelSelect').value;
     const isWan26 = model === 'wan2.6-image';
+    const isGoogle = currentProvider === 'google';
+    const isDalle = model === 'dall-e-3';
+    const isWanxiang = currentProvider === 'wanxiang';
 
     // Reset all
     uploadSection.style.display = 'none';
@@ -1417,29 +1761,35 @@
 
     switch (currentMode) {
       case 'text2img':
-        promptInput.placeholder = '描述你想要生成的图片内容...\n例如：一间有着精致窗户的花店，漂亮的木质门，摆放着花朵';
-        wan27Opt.style.display = 'block';
+        promptInput.placeholder = isGoogle
+          ? 'Describe the image to generate...\n例如：A kawaii-style sticker of a happy red panda'
+          : '描述你想要生成的图片内容...\n例如：一间有着精致窗户的花店，漂亮的木质门，摆放着花朵';
+        if (isWanxiang) wan27Opt.style.display = 'block';
         break;
 
       case 'edit':
         uploadSection.style.display = 'block';
-        imgCountHint.textContent = isWan26 ? '(1-4张)' : '(1-9张)';
-        negSection.style.display = 'block';
-        promptInput.placeholder = '描述你希望对图片进行的编辑...\n例如：把图2的涂鸦喷绘在图1的汽车上';
+        imgCountHint.textContent = isWan26 ? '(1-4张)' : (isGoogle ? '(最多14张)' : (currentProvider === 'openai' ? '(仅1张)' : '(1-9张)'));
+        if (isWanxiang) negSection.style.display = 'block';
+        promptInput.placeholder = isGoogle
+          ? 'Describe how to edit the image...\n例如：Add a small knitted wizard hat on the cat'
+          : '描述你希望对图片进行的编辑...\n例如：把图2的涂鸦喷绘在图1的汽车上';
         if (isWan26) {
           wan26Opt.style.display = 'block';
           document.getElementById('interleaveCheck').checked = false;
-        } else {
+        } else if (isWanxiang) {
           wan27Opt.style.display = 'block';
         }
         break;
 
       case 'sequential':
-        promptInput.placeholder = '描述组图内容，每张图片的场景...\n例如：电影感组图，同一只流浪橘猫的四季故事';
+        promptInput.placeholder = isGoogle
+          ? 'Describe multiple images / interleaved story...\n例如：A 3-panel comic in noir style'
+          : '描述组图内容，每张图片的场景...\n例如：电影感组图，同一只流浪橘猫的四季故事';
         if (isWan26) {
           wan26Opt.style.display = 'block';
           document.getElementById('interleaveCheck').checked = true;
-        } else {
+        } else if (isWanxiang) {
           wan27Opt.style.display = 'block';
         }
         // Allow more images for sequential mode
@@ -1453,7 +1803,9 @@
     // Reset nSelect for non-sequential
     if (currentMode !== 'sequential') {
       nSelect.innerHTML = '';
-      for (let i = 1; i <= 4; i++) {
+      // OpenAI gpt-image-1 最多 10 张；dall-e-3 只支持 1 张
+      const maxN = isDalle ? 1 : (currentProvider === 'openai' ? 10 : 4);
+      for (let i = 1; i <= maxN; i++) {
         nSelect.innerHTML += `<option value="${i}" ${i === 1 ? 'selected' : ''}>${i} 张</option>`;
       }
     }
@@ -1482,7 +1834,11 @@
 
   function handleFiles(fileList) {
     const model = document.getElementById('modelSelect').value;
-    const maxImages = model === 'wan2.6-image' ? 4 : 9;
+    const isGoogle = currentProvider === 'google';
+    const isOpenAI = currentProvider === 'openai';
+    let maxImages = model === 'wan2.6-image' ? 4 : 9;
+    if (isGoogle) maxImages = 14;
+    if (isOpenAI) maxImages = 1;  // gpt-image-1 edits 每次仅 1 张图
 
     for (const file of fileList) {
       if (uploadedFiles.length >= maxImages) {
@@ -1542,6 +1898,22 @@
       return;
     }
 
+    // 服务商配置检查
+    const isGoogle = currentProvider === 'google';
+    const isOpenAI = currentProvider === 'openai';
+    if (isGoogle && !_statusCache.google) {
+      showToast('Google API Key 未配置，请先在「设置」中填写', 'error');
+      return;
+    }
+    if (isOpenAI && !_statusCache.openai) {
+      showToast('OpenAI API Key 未配置，请先在「设置」中填写', 'error');
+      return;
+    }
+    if (!isGoogle && !isOpenAI && !_statusCache.wanxiang) {
+      showToast('万相 API Key 未配置，请先在「设置」中填写', 'error');
+      return;
+    }
+
     // Build options
     const model = document.getElementById('modelSelect').value;
     const options = {
@@ -1552,30 +1924,37 @@
     const seed = document.getElementById('seedInput').value;
     if (seed) options.seed = parseInt(seed);
 
-    if (document.getElementById('thinkingCheck').checked) {
-      options.thinking_mode = true;
-    }
+    if (isGoogle) {
+      // Google: 思考级别（3.1 Flash 支持 high）
+      if (document.getElementById('thinkingCheck').checked) options.thinking_level = 'high';
+      // 反向提示词 Gemini 用语义化正向描述，这里不作特殊处理
+    } else if (isOpenAI) {
+      // OpenAI: 无思考模式；gpt-image-1 quality 可选 low/medium/high/auto
+      options.quality = options.quality || 'auto';
+    } else {
+      if (document.getElementById('thinkingCheck').checked) options.thinking_mode = true;
+      const negPrompt = document.getElementById('negPromptInput').value.trim();
+      if (negPrompt) options.negative_prompt = negPrompt;
 
-    const negPrompt = document.getElementById('negPromptInput').value.trim();
-    if (negPrompt) options.negative_prompt = negPrompt;
-
-    // wan2.6 specific
-    if (model === 'wan2.6-image') {
-      if (document.getElementById('interleaveCheck').checked) {
-        options.enable_interleave = true;
-        options.max_images = parseInt(document.getElementById('maxImagesInput').value) || 3;
+      // wan2.6 specific
+      if (model === 'wan2.6-image') {
+        if (document.getElementById('interleaveCheck').checked) {
+          options.enable_interleave = true;
+          options.max_images = parseInt(document.getElementById('maxImagesInput').value) || 3;
+        }
+        options.prompt_extend = true;
       }
-      options.prompt_extend = true;
     }
 
     // Determine effective mode
     let effectiveMode = currentMode;
-    if (model === 'wan2.6-image' && document.getElementById('interleaveCheck').checked) {
+    if (!isGoogle && !isOpenAI && model === 'wan2.6-image' && document.getElementById('interleaveCheck').checked) {
       effectiveMode = 'interleave';
     }
 
     // Build form data
     const formData = new FormData();
+    formData.append('provider', currentProvider);
     formData.append('mode', effectiveMode);
     formData.append('model', model);
     formData.append('prompt', prompt);
