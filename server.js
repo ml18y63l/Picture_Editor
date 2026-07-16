@@ -247,6 +247,55 @@ async function saveBase64Image(b64Data, mimeType, index) {
 }
 
 /* ------------------------------------------------------------------ */
+/*  历史元数据（提示词等）—— 持久化到保存目录下的 history.json          */
+/*  结构：{ "<图片文件名>": { prompt, model, mode, provider, date } }   */
+/* ------------------------------------------------------------------ */
+
+const IMAGE_EXTS = ['.png', '.jpg', '.jpeg', '.webp', '.bmp', '.gif'];
+
+function historyMetaPath() { return path.join(ensureSaveDir(), 'history.json'); }
+
+function loadHistoryMeta() {
+  try {
+    const p = historyMetaPath();
+    if (fs.existsSync(p)) return JSON.parse(fs.readFileSync(p, 'utf-8')) || {};
+  } catch (_) {}
+  return {};
+}
+
+function saveHistoryMeta(map) {
+  try {
+    fs.writeFileSync(historyMetaPath(), JSON.stringify(map, null, 2));
+  } catch (e) {
+    console.error('Save history meta failed:', e.message);
+  }
+}
+
+// 为一张已保存的图片记录元数据；localPath 形如 /files/xxx.png
+function recordImageMeta(localPath, meta) {
+  if (!localPath) return;
+  const filename = path.basename(localPath);
+  if (!IMAGE_EXTS.includes(path.extname(filename).toLowerCase())) return;
+  const map = loadHistoryMeta();
+  map[filename] = { ...map[filename], ...meta, date: meta.date || new Date().toISOString() };
+  saveHistoryMeta(map);
+}
+
+// 从 localPath 提取文件名
+function filenameFromLocalPath(localPath) {
+  if (!localPath) return '';
+  return path.basename(localPath);
+}
+
+// 批量记录一组结果图的元数据（提示词等）
+function recordImagesMeta(images, meta) {
+  if (!images || !images.length) return;
+  for (const im of images) {
+    recordImageMeta(im.localPath, meta);
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /*  Gemini (Google) 图像生成                                            */
 /* ------------------------------------------------------------------ */
 
@@ -707,12 +756,11 @@ app.post('/api/config', (req, res) => {
 /*  路由：历史图片（列出保存目录中的图片）                              */
 /* ------------------------------------------------------------------ */
 
-const IMAGE_EXTS = ['.png', '.jpg', '.jpeg', '.webp', '.bmp', '.gif'];
-
 app.get('/api/history', (req, res) => {
   try {
     const dir = ensureSaveDir();
     let entries = [];
+    const meta = loadHistoryMeta();
     const files = fs.readdirSync(dir);
     for (const name of files) {
       const full = path.join(dir, name);
@@ -720,12 +768,18 @@ app.get('/api/history', (req, res) => {
         const stat = fs.statSync(full);
         if (!stat.isFile()) continue;
         if (!IMAGE_EXTS.includes(path.extname(name).toLowerCase())) continue;
+        const m = meta[name] || {};
         entries.push({
           name,
           url: `/files/${encodeURIComponent(name)}`,
           size: stat.size,
           mtime: stat.mtimeMs,
-          date: stat.mtime.toISOString()
+          date: stat.mtime.toISOString(),
+          prompt: m.prompt || '',
+          model: m.model || '',
+          mode: m.mode || '',
+          provider: m.provider || '',
+          hasPrompt: !!m.prompt
         });
       } catch (_) {}
     }
@@ -757,6 +811,32 @@ app.delete('/api/history/:name', (req, res) => {
   }
   try {
     fs.unlinkSync(full);
+    // 同步移除该图片的元数据（提示词等）
+    const meta = loadHistoryMeta();
+    if (meta[name]) { delete meta[name]; saveHistoryMeta(meta); }
+    res.json({ success: true });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+/* ------------------------------------------------------------------ */
+/*  路由：仅删除某张历史图片对应的提示词（保留图片）                      */
+/* ------------------------------------------------------------------ */
+
+app.delete('/api/history/:name/prompt', (req, res) => {
+  const name = path.basename(decodeURIComponent(req.params.name));
+  if (!IMAGE_EXTS.includes(path.extname(name).toLowerCase())) {
+    return res.status(400).json({ error: 'Not an image' });
+  }
+  try {
+    const meta = loadHistoryMeta();
+    if (!meta[name] || !meta[name].prompt) {
+      return res.status(404).json({ error: 'No prompt for this image' });
+    }
+    delete meta[name].prompt;
+    if (Object.keys(meta[name]).length === 0) delete meta[name];
+    saveHistoryMeta(meta);
     res.json({ success: true });
   } catch (e) {
     res.status(500).json({ error: e.message });
@@ -821,12 +901,14 @@ app.post('/api/generate', upload.array('images', 9), async (req, res) => {
     // ---------- Google (Gemini) 分支 ----------
     if (provider === 'google') {
       const result = await generateGemini(model, prompt, imagesBase64, options, mode);
+      recordImagesMeta(result.images, { prompt, model, mode, provider });
       return res.json({ success: true, ...result });
     }
 
     // ---------- OpenAI (GPT-Image) 分支 ----------
     if (provider === 'openai') {
       const result = await generateOpenAI(model, prompt, imagesBase64, options, mode);
+      recordImagesMeta(result.images, { prompt, model, mode, provider });
       return res.json({ success: true, ...result });
     }
 
@@ -915,6 +997,8 @@ app.post('/api/generate', upload.array('images', 9), async (req, res) => {
     }
 
     console.log(`[DONE] ${images.length} image(s) generated`);
+
+    recordImagesMeta(images, { prompt, model, mode, provider });
 
     res.json({
       success: true,

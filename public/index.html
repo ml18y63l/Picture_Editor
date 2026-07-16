@@ -616,6 +616,29 @@
 
     /* ===== Settings & History Modal (wider) ===== */
     .modal.wide { max-width: 620px; max-height: 85vh; overflow-y: auto; }
+    /* 设置弹窗专用：更宽 + 双栏布局 */
+    #settingsModal .modal.wide { max-width: 940px; }
+    .settings-cols {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+    .settings-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+    .settings-col-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text2);
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      margin: 2px 0 -6px;
+      padding-left: 2px;
+    }
+    /* 卡片内部紧凑：双栏下取消卡片自带下间距 */
+    .settings-cols .settings-card { margin-bottom: 0; }
+    @media (max-width: 760px) {
+      .settings-cols { grid-template-columns: 1fr; }
+    }
 
     /* Settings modal header */
     .settings-header {
@@ -820,6 +843,49 @@
       word-break: break-all;
     }
     .hcard .hcard-source b { color: var(--text); font-weight: 600; }
+    /* 提示词块 */
+    .hcard .hcard-prompt {
+      background: rgba(108,92,231,.08);
+      border: 1px solid rgba(108,92,231,.22);
+      border-radius: 9px;
+      padding: 9px 11px;
+      margin-bottom: 10px;
+    }
+    .hcard .hcard-prompt-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 5px;
+    }
+    .hcard .hcard-prompt-head .hp-tag {
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--accent);
+      background: rgba(108,92,231,.16);
+      padding: 2px 8px;
+      border-radius: 20px;
+      white-space: nowrap;
+      max-width: 70%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .hcard .hcard-prompt-head .hp-label {
+      font-size: 11px;
+      color: var(--text2);
+      opacity: .8;
+    }
+    .hcard .hcard-prompt-text {
+      font-size: 12.5px;
+      line-height: 1.55;
+      color: var(--text);
+      white-space: pre-wrap;
+      word-break: break-word;
+      max-height: 90px;
+      overflow-y: auto;
+      cursor: pointer;
+      padding: 2px 0;
+    }
+    .hcard .hcard-prompt-text:hover { color: var(--accent); }
     .hcard .hcard-actions {
       display: flex;
       gap: 8px;
@@ -1144,9 +1210,14 @@
       </div>
       <div>
         <h3>设置</h3>
-        <div class="settings-sub">管理您的 API Key（万相 / Google）与存储位置</div>
+        <div class="settings-sub">管理 API Key、网络代理与存储位置</div>
       </div>
     </div>
+
+    <div class="settings-cols">
+      <!-- ===== 左栏：三大模型服务商 API Key ===== -->
+      <div class="settings-col">
+        <div class="settings-col-title">模型服务商 · API Key</div>
 
     <!-- Card 1: API Key -->
     <div class="settings-card">
@@ -1241,6 +1312,12 @@
       </div>
     </div>
 
+      </div><!-- /左栏 -->
+
+      <!-- ===== 右栏：网络与存储 ===== -->
+      <div class="settings-col">
+        <div class="settings-col-title">网络与存储</div>
+
     <!-- Card 4: Network Proxy -->
     <div class="settings-card">
       <div class="settings-card-head">
@@ -1289,6 +1366,9 @@
       </div>
       <div class="settings-hint" id="savePathHint">默认保存到应用目录下的 output 文件夹</div>
     </div>
+
+      </div><!-- /右栏 -->
+    </div><!-- /settings-cols -->
 
     <div class="modal-actions">
       <button class="btn-cancel" onclick="hideSettingsModal()">关闭</button>
@@ -1753,6 +1833,7 @@
             <img src="${url}" alt="${item.name}" loading="lazy" onclick="openLightbox('${url}')">
           </div>
           <div class="hcard-source">保存自：<b>${item.name}</b></div>
+          ${renderPromptBlock(item)}
           <div class="hcard-actions">
             <button class="hcard-btn" onclick="downloadHistory('${url}','${enc}')">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
@@ -1766,6 +1847,10 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
               查看
             </button>
+            ${item.hasPrompt ? `<button class="hcard-btn" onclick="deleteHistoryPrompt('${enc}')" title="删除该图的提示词（保留图片）">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h18a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.12 2.12 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+              删词
+            </button>` : ''}
             <button class="hcard-btn del" onclick="deleteHistory('${enc}')">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
               删除
@@ -1808,6 +1893,53 @@
         showToast(data.error || '删除失败', 'error');
       }
     } catch (e) { showToast('删除失败: ' + e.message, 'error'); }
+  }
+  // 仅删除该图片对应的提示词（保留图片本身）
+  async function deleteHistoryPrompt(encodedName) {
+    if (!confirm('确定删除该图的提示词吗？图片会保留。')) return;
+    try {
+      const resp = await fetch(`/api/history/${encodedName}/prompt`, { method: 'DELETE' });
+      const data = await resp.json();
+      if (data.success) {
+        showToast('已删除提示词', 'success');
+        refreshHistory();
+      } else {
+        showToast(data.error || '删除失败', 'error');
+      }
+    } catch (e) { showToast('删除失败: ' + e.message, 'error'); }
+  }
+  // 渲染提示词条目（含服务商/模型标签 + 复制按钮）；无提示词返回空串
+  function renderPromptBlock(item) {
+    if (!item.hasPrompt) return '';
+    const prov = item.provider || 'wanxiang';
+    const provName = { wanxiang: '万相', google: 'Google', openai: 'OpenAI' }[prov] || prov;
+    const safe = String(item.prompt || '')
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+    const enc = encodeURIComponent(item.name);
+    return `
+      <div class="hcard-prompt">
+        <div class="hcard-prompt-head">
+          <span class="hp-tag">${provName}${item.model ? ' · ' + item.model : ''}</span>
+          <span class="hp-label">提示词</span>
+        </div>
+        <div class="hcard-prompt-text" title="点击复制提示词"
+             onclick="copyHistoryPrompt('${enc}')">${safe}</div>
+      </div>`;
+  }
+  // 复制提示词到剪贴板
+  async function copyHistoryPrompt(encodedName) {
+    try {
+      const resp = await fetch('/api/history');
+      const data = await resp.json();
+      const it = (data.items || []).find(x => encodeURIComponent(x.name) === encodedName);
+      if (it && it.prompt) {
+        await navigator.clipboard.writeText(it.prompt);
+        showToast('提示词已复制', 'success');
+      } else {
+        showToast('未找到提示词', 'error');
+      }
+    } catch (e) { showToast('复制失败: ' + e.message, 'error'); }
   }
   /* 工具函数 */
   function formatSize(bytes) {
