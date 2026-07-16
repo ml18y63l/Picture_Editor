@@ -107,14 +107,14 @@
     }
     .api-key-btn:hover { background: var(--accent); border-color: var(--accent); }
 
-    /* Theme toggle button */
-    .theme-toggle {
-      background: var(--bg3);
+    /* ===== Header icon buttons (new style) ===== */
+    /* 次级图标按钮：主题切换 / 设置 —— 白底浅灰边框圆角方块 */
+    .header-ico {
+      background: var(--bg2);
       border: 1px solid var(--border);
-      color: var(--text);
-      width: 38px;
-      height: 38px;
-      border-radius: 8px;
+      width: 40px;
+      height: 40px;
+      border-radius: 11px;
       cursor: pointer;
       display: flex;
       align-items: center;
@@ -122,17 +122,34 @@
       transition: .2s;
       flex-shrink: 0;
     }
-    .theme-toggle:hover { background: var(--accent); border-color: var(--accent); }
-    .theme-toggle:hover svg { color: #fff; }
-    .theme-toggle svg {
-      width: 20px; height: 20px;
-      color: var(--text2);
-      transition: .2s;
-    }
+    .header-ico:hover { border-color: var(--accent); box-shadow: 0 2px 10px rgba(108,92,231,.18); transform: translateY(-1px); }
+    .header-ico svg { width: 20px; height: 20px; display: block; }
+
+    /* 主题切换：线条图标，紫色 */
     .theme-toggle svg.icon-moon { display: none; }
     :root[data-theme="light"] .theme-toggle svg.icon-sun  { display: none; }
     :root[data-theme="light"] .theme-toggle svg.icon-moon { display: block; }
-    :root[data-theme="light"] .theme-toggle svg { color: var(--warn); }
+
+    /* 主要胶囊按钮：历史 —— 浅紫底 + 紫边 + 图标 + 文字 */
+    .header-chip {
+      background: rgba(108,92,231,.12);
+      border: 1px solid rgba(108,92,231,.45);
+      color: var(--accent);
+      padding: 0 16px;
+      height: 40px;
+      border-radius: 13px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 14px;
+      font-weight: 600;
+      transition: .2s;
+      flex-shrink: 0;
+    }
+    .header-chip:hover { background: rgba(108,92,231,.2); transform: translateY(-1px); box-shadow: 0 2px 10px rgba(108,92,231,.22); }
+    .header-chip svg { width: 19px; height: 19px; display: block; }
+    :root[data-theme="dark"] .header-chip { color: var(--accent2); }
 
     main {
       flex: 1;
@@ -274,6 +291,14 @@
       border-color: var(--accent);
       background: rgba(108,92,231,.06);
     }
+    /* 拖拽结果图进入上传区时的高亮 */
+    .upload-zone.dragover {
+      border-color: var(--accent);
+      border-style: solid;
+      background: rgba(108,92,231,.14);
+      transform: scale(1.01);
+      box-shadow: 0 0 0 4px rgba(108,92,231,.18);
+    }
     .upload-zone svg {
       width: 40px; height: 40px;
       color: var(--text2);
@@ -309,6 +334,7 @@
     .preview-item img {
       width: 100%; height: 100%;
       object-fit: cover;
+      cursor: zoom-in;
     }
     .preview-item .remove-btn {
       position: absolute;
@@ -442,8 +468,31 @@
     .result-card img {
       width: 100%;
       display: block;
-      cursor: pointer;
+      cursor: grab;
     }
+    .result-card img:active { cursor: grabbing; }
+    /* 拖拽中的结果卡片：半透明 + 高亮描边 + 缩放 */
+    .result-card.is-dragging {
+      opacity: .5;
+      transform: scale(.97);
+      box-shadow: 0 0 0 2px var(--accent), 0 8px 24px rgba(108,92,231,.35);
+    }
+    /* 结果图右上角的“可拖拽”徽标 */
+    .result-card .drag-badge {
+      position: absolute;
+      top: 8px; left: 8px;
+      background: rgba(108,92,231,.92);
+      color: #fff;
+      font-size: 11px;
+      padding: 3px 9px;
+      border-radius: 20px;
+      pointer-events: none;
+      opacity: 0;
+      transition: .2s;
+      backdrop-filter: blur(4px);
+    }
+    .result-card:hover .drag-badge { opacity: 1; }
+    .result-card { position: relative; }
     .result-card .card-footer {
       padding: 10px 14px;
       display: flex;
@@ -867,6 +916,15 @@
   </style>
 </head>
 <body>
+<!-- 共享 SVG 渐变定义（供页眉图标引用） -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="hdrGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8B5CF6"/>
+      <stop offset="1" stop-color="#A78BFA"/>
+    </linearGradient>
+  </defs>
+</svg>
 <div class="app">
 
   <!-- ========== Header ========== -->
@@ -882,17 +940,27 @@
     <div class="api-status">
       <div class="api-dot" id="apiDot"></div>
       <span id="apiStatusText">检测中...</span>
-      <button class="theme-toggle" onclick="toggleTheme()" title="切换深色/明亮主题">
-        <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+      <button class="header-ico theme-toggle" onclick="toggleTheme()" title="切换深色/明亮主题">
+        <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="url(#hdrGrad)" stroke-width="2" stroke-linecap="round">
           <circle cx="12" cy="12" r="4"/>
           <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
         </svg>
-        <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="url(#hdrGrad)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
         </svg>
       </button>
-      <button class="api-key-btn" onclick="showHistoryModal()">📷 历史</button>
-      <button class="api-key-btn" onclick="showSettingsModal()">⚙️ 设置</button>
+      <button class="header-chip" onclick="showHistoryModal()" title="历史图片">
+        <svg viewBox="0 0 24 24" fill="url(#hdrGrad)">
+          <path d="M20 5h-3.17l-1.24-1.35A2 2 0 0 0 14.12 3H9.88a2 2 0 0 0-1.47.65L7.17 5H4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2zm-8 11.5a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z"/>
+          <circle cx="12" cy="12" r="2.6" fill="var(--bg2)"/>
+        </svg>
+        历史
+      </button>
+      <button class="header-ico" onclick="showSettingsModal()" title="设置">
+        <svg viewBox="0 0 24 24" fill="url(#hdrGrad)">
+          <path d="M19.14 12.94a7.5 7.5 0 0 0 .05-.94 7.5 7.5 0 0 0-.05-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.6-.22l-2.39.96a7 7 0 0 0-1.62-.94l-.36-2.54a.5.5 0 0 0-.5-.42h-3.84a.5.5 0 0 0-.5.42l-.36 2.54a7 7 0 0 0-1.62.94l-2.39-.96a.5.5 0 0 0-.6.22L2.31 8.84a.5.5 0 0 0 .12.64L4.46 11a7.5 7.5 0 0 0 0 1.88l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32a.5.5 0 0 0 .6.22l2.39-.96c.5.38 1.04.7 1.62.94l.36 2.54a.5.5 0 0 0 .5.42h3.84a.5.5 0 0 0 .5-.42l.36-2.54a7 7 0 0 0 1.62-.94l2.39.96a.5.5 0 0 0 .6-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z"/>
+        </svg>
+      </button>
     </div>
   </header>
 
@@ -955,7 +1023,7 @@
             <line x1="12" y1="3" x2="12" y2="15"/>
           </svg>
           <p>点击或拖拽上传图片</p>
-          <p class="hint">支持 JPG / PNG / WEBP，最多 9 张，单张不超过 20MB</p>
+          <p class="hint">支持 JPG / PNG / WEBP，最多 9 张 · 也可把右侧『生成结果』图片拖到此</p>
           <input type="file" id="fileInput" multiple accept="image/*">
         </div>
         <div class="preview-grid" id="previewGrid"></div>
@@ -1315,7 +1383,33 @@
     setupUpload();
     setupModelChange();
     refreshModelList();
+    setupResultDropAnywhere();
   });
+
+  /* ===== 全局拖拽：把结果图拖到左侧任意区域也能接收 ===== */
+  function setupResultDropAnywhere() {
+    const leftPanel = document.querySelector('.panel-left');
+    if (!leftPanel) return;
+    leftPanel.addEventListener('dragover', (e) => {
+      if (_draggedResultSrc) {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'copy';
+        const z = document.getElementById('uploadZone');
+        if (z) z.classList.add('dragover');
+      }
+    });
+    leftPanel.addEventListener('dragleave', () => {
+      const z = document.getElementById('uploadZone');
+      if (z) z.classList.remove('dragover');
+    });
+    leftPanel.addEventListener('drop', (e) => {
+      if (!_draggedResultSrc) return;  // 仅处理结果图拖拽，本地文件交给 zone 自己
+      e.preventDefault();
+      const z = document.getElementById('uploadZone');
+      if (z) z.classList.remove('dragover');
+      addImageFromUrl(_draggedResultSrc);
+    });
+  }
 
   /* ===== Provider Tabs ===== */
   function setupProviderTabs() {
@@ -1827,9 +1921,90 @@
     zone.addEventListener('drop', (e) => {
       e.preventDefault();
       zone.classList.remove('dragover');
-      handleFiles(e.dataTransfer.files);
+      // 优先：模块级变量（最可靠），其次 dataTransfer
+      let dragUrl = _draggedResultSrc;
+      if (!dragUrl) {
+        try {
+          dragUrl = e.dataTransfer.getData('application/x-result-image')
+                 || e.dataTransfer.getData('text/uri-list')
+                 || e.dataTransfer.getData('text/plain');
+        } catch (_) {}
+      }
+      if (dragUrl) {
+        addImageFromUrl(dragUrl);
+        return;
+      }
+      // 否则：本地文件拖入
+      if (e.dataTransfer.files && e.dataTransfer.files.length) {
+        handleFiles(e.dataTransfer.files);
+      }
     });
     input.addEventListener('change', () => handleFiles(input.files));
+  }
+
+  /* ===== 从生成结果拖拽到上传区 ===== */
+  // 模块级变量：当前拖拽的结果图地址（比 dataTransfer 更可靠）
+  let _draggedResultSrc = null;
+  function onResultDragStart(e, src) {
+    _draggedResultSrc = src;
+    try {
+      e.dataTransfer.setData('application/x-result-image', src);
+      e.dataTransfer.setData('text/plain', src);
+      e.dataTransfer.effectAllowed = 'copy';
+    } catch (_) {}
+    // 视觉反馈：标记被拖拽的卡片
+    const card = e.currentTarget.closest('.result-card');
+    if (card) card.classList.add('is-dragging');
+  }
+  function onResultDragEnd(e) {
+    _draggedResultSrc = null;
+    const card = e.currentTarget.closest('.result-card');
+    if (card) card.classList.remove('is-dragging');
+  }
+
+  // 把一张图片 URL 加入上传参考图（fetch 转 dataUrl，受 maxImages 限制）
+  async function addImageFromUrl(url) {
+    const model = document.getElementById('modelSelect').value;
+    const isGoogle = currentProvider === 'google';
+    const isOpenAI = currentProvider === 'openai';
+    let maxImages = model === 'wan2.6-image' ? 4 : 9;
+    if (isGoogle) maxImages = 14;
+    if (isOpenAI) maxImages = 1;
+    if (uploadedFiles.length >= maxImages) {
+      showToast(`最多 ${maxImages} 张参考图，请先移除部分`, 'error');
+      return;
+    }
+    try {
+      const resp = await fetch(url);
+      const blob = await resp.blob();
+      if (!blob.type.startsWith('image/')) {
+        showToast('该资源不是图片', 'error');
+        return;
+      }
+      // 转 dataUrl，复用 handleGenerate 的 dataUrl→blob 逻辑
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(blob);
+      });
+      uploadedFiles.push({ file: { name: 'result-image.png', type: blob.type, size: blob.size }, dataUrl });
+      renderPreviews();
+      // 自动切到图像编辑模式，便于立即进一步编辑
+      if (currentMode !== 'edit') switchMode('edit');
+      showToast('已添加为参考图，可继续编辑', 'success');
+    } catch (err) {
+      showToast('加载该图片失败：' + err.message, 'error');
+    }
+  }
+
+  // 切换到指定模式（供拖拽后自动切到图像编辑）
+  function switchMode(mode) {
+    document.querySelectorAll('.mode-tab').forEach(t => {
+      t.classList.toggle('active', t.dataset.mode === mode);
+    });
+    currentMode = mode;
+    updateUIForMode();
   }
 
   function handleFiles(fileList) {
@@ -1868,8 +2043,10 @@
     uploadedFiles.forEach((item, idx) => {
       const div = document.createElement('div');
       div.className = 'preview-item';
+      // 双击放大查看（dataUrl 含特殊字符，用 data 属性传递更稳妥）
       div.innerHTML = `
-        <img src="${item.dataUrl}" alt="图${idx + 1}">
+        <img src="${item.dataUrl}" alt="图${idx + 1}" title="双击放大查看"
+             ondblclick="openLightbox(this.src)">
         <button class="remove-btn" onclick="removeImage(${idx})">✕</button>
       `;
       grid.appendChild(div);
@@ -2013,7 +2190,12 @@
         const src = img.localPath || img.url;
         html += `
           <div class="result-card">
-            <img src="${src}" alt="生成结果 ${i + 1}" onclick="openLightbox('${src}')">
+            <span class="drag-badge">⤴ 拖到左侧编辑</span>
+            <img src="${src}" alt="生成结果 ${i + 1}" draggable="true"
+                 ondragstart="onResultDragStart(event, '${src}')"
+                 ondragend="onResultDragEnd(event)"
+                 title="按住并拖动到左侧『上传参考图片』进一步编辑"
+                 onclick="openLightbox('${src}')">
             <div class="card-footer">
               <span>图 ${i + 1} · ${data.usage?.size || ''}</span>
               <a href="${img.url || src}" target="_blank" download="wanxiang_${i + 1}.png">
