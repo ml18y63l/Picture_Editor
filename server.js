@@ -39,7 +39,7 @@ const PORT = 3000;
 const configPath = path.join(__dirname, 'config.json');
 const envPath    = path.join(__dirname, '.env.json');
 
-// config.json 结构：{ apiKey, googleApiKey, openaiKey, openaiBaseUrl, proxyUrl, savePath }
+// config.json 结构：{ apiKey, googleApiKey, openaiKey, openaiBaseUrl, chiplingoKey, chiplingoBaseUrl, proxyUrl, savePath }
 function loadConfig() {
   let cfg = {};
   if (fs.existsSync(configPath)) {
@@ -53,6 +53,8 @@ function loadConfig() {
   if (!cfg.googleApiKey) cfg.googleApiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '';
   if (!cfg.openaiKey) cfg.openaiKey = process.env.OPENAI_API_KEY || '';
   if (!cfg.openaiBaseUrl) cfg.openaiBaseUrl = process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1';
+  if (!cfg.chiplingoKey) cfg.chiplingoKey = process.env.CHIPLINGO_API_KEY || '';
+  if (!cfg.chiplingoBaseUrl) cfg.chiplingoBaseUrl = process.env.CHIPLINGO_BASE_URL || '';
   // 代理：优先 config，其次环境变量 HTTPS_PROXY/HTTP_PROXY/ALL_PROXY
   if (!cfg.proxyUrl) cfg.proxyUrl = process.env.HTTPS_PROXY || process.env.https_proxy || process.env.HTTP_PROXY || process.env.http_proxy || process.env.ALL_PROXY || '';
   if (!cfg.savePath) cfg.savePath = '';
@@ -64,6 +66,8 @@ let API_KEY = CONFIG.apiKey || '';
 let GOOGLE_KEY = CONFIG.googleApiKey || '';
 let OPENAI_KEY = CONFIG.openaiKey || '';
 let OPENAI_BASE = (CONFIG.openaiBaseUrl || 'https://api.openai.com/v1').replace(/\/+$/, '');
+let CHIPLINGO_KEY = CONFIG.chiplingoKey || '';
+let CHIPLINGO_BASE = (CONFIG.chiplingoBaseUrl || '').replace(/\/+$/, '');
 let PROXY_URL = CONFIG.proxyUrl || '';
 
 // 用户保存路径（空则使用默认 output 目录）
@@ -444,12 +448,8 @@ async function generateGemini(model, prompt, imagesBase64, options, mode) {
 }
 
 /* ------------------------------------------------------------------ */
-/*  OpenAI (GPT-Image) 图像生成                                         */
+/*  OpenAI 兼容图像生成（OpenAI / Chiplingo 共用）                       */
 /* ------------------------------------------------------------------ */
-
-// 接口地址由 OPENAI_BASE（可配置）派生，便于使用代理/中转
-function openaiGenUrl()  { return `${OPENAI_BASE}/images/generations`; }
-function openaiEditUrl() { return `${OPENAI_BASE}/images/edits`; }
 
 // 由尺寸字符串推导 OpenAI 支持的 size（gpt-image-1: 1024x1024 / 1536x1024 / 1024x1536 / auto）
 function openaiSize(sizeStr) {
@@ -491,111 +491,199 @@ function buildMultipart(fields) {
   return { body: Buffer.concat(buffers), contentType: `multipart/form-data; boundary=${boundary}` };
 }
 
-// Gemini 主流程，返回 {images, texts, usage, requestId}
-async function generateOpenAI(model, prompt, imagesBase64, options, mode) {
+// 多格式图片提取：兼容 OpenAI images(data[]) / chat-completions(choices.message.content) / Gemini(candidates)
+// 返回 [{b64?, url?, mime?}]
+function handleOneUrl(u, out) {
+  if (!u || typeof u !== 'string') return;
+  if (u.startsWith('data:')) {
+    const m = u.match(/^data:([^;]+);base64,(.*)$/s);
+    if (m) out.push({ b64: m[2], mime: m[1] || 'image/png' });
+  } else if (/^https?:\/\//i.test(u)) {
+    out.push({ url: u });
+  }
+}
+function extractTextUrls(t, out) {
+  if (typeof t !== 'string') return;
+  let m;
+  // 1) markdown 图片 ![alt](url) —— 任意 URL（含无扩展名的，如 pollinations.ai）
+  const reMd = /!\[[^\]]*\]\((https?:\/\/[^)\s]+)\)/gi;
+  while ((m = reMd.exec(t)) !== null) handleOneUrl(m[1], out);
+  // 2) data: base64 图片
+  const reData = /data:image\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=]+/g;
+  while ((m = reData.exec(t)) !== null) handleOneUrl(m[0], out);
+  // 3) 裸 URL 图片（需图片后缀）
+  const reUrl = /(https?:\/\/[^\s)"']+?\.(?:png|jpe?g|webp|bmp|gif))/gi;
+  while ((m = reUrl.exec(t)) !== null) handleOneUrl(m[0], out);
+}
+function extractAnyImages(data) {
+  const out = [];
+  // 1) OpenAI images 响应：data[]
+  for (const it of (data.data || [])) {
+    if (it.b64_json) out.push({ b64: it.b64_json, mime: 'image/png' });
+    else if (it.url) handleOneUrl(it.url, out);
+  }
+  // 2) chat-completions 响应：choices[].message.content（数组或字符串）
+  for (const ch of (data.choices || [])) {
+    const content = ch?.message?.content ?? ch?.delta?.content;
+    if (Array.isArray(content)) {
+      for (const p of content) {
+        if (!p) continue;
+        if (p.type === 'text' && typeof p.text === 'string') extractTextUrls(p.text, out);
+        else if (p.image_url?.url) handleOneUrl(p.image_url.url, out);
+        else if (p.image?.url) handleOneUrl(p.image.url, out);
+        else if (p.output_image?.url) handleOneUrl(p.output_image.url, out);
+        else if (p.image?.data) out.push({ b64: p.image.data, mime: p.image.mime_type || 'image/png' });
+        else if (p.source?.data) out.push({ b64: p.source.data, mime: p.source.media_type || 'image/png' });
+        else if (p.inline_data?.data) out.push({ b64: p.inline_data.data, mime: p.inline_data.mime_type || 'image/png' });
+        else if (p.data && typeof p.type === 'string' && p.type.includes('image')) out.push({ b64: p.data, mime: p.mime_type || p.mimeType || 'image/png' });
+        else if (typeof p === 'string') extractTextUrls(p, out);
+      }
+    } else if (typeof content === 'string') {
+      extractTextUrls(content, out);
+    }
+  }
+  // 3) Gemini 原生响应：candidates[].content.parts[]
+  for (const cand of (data.candidates || [])) {
+    for (const p of (cand?.content?.parts || [])) {
+      if (p.inlineData?.data) out.push({ b64: p.inlineData.data, mime: p.inlineData.mimeType || 'image/png' });
+      else if (p.inline_data?.data) out.push({ b64: p.inline_data.data, mime: p.inline_data.mime_type || 'image/png' });
+      else if (p.fileData?.fileUri) handleOneUrl(p.fileData.fileUri, out);
+      else if (typeof p.text === 'string') extractTextUrls(p.text, out);
+    }
+  }
+  return out;
+}
+
+// OpenAI 兼容图像生成主流程（OpenAI / Chiplingo 共用），返回 {images, texts, usage, requestId}
+// useProxy: 是否走全局代理（海外=true；国内如 Chiplingo=false 直连）
+// api: 'images' 走 /images/generations(edits)；'chat' 走 /chat/completions（对话型多模态模型）
+async function generateOpenAICompatible({ key, baseUrl, label, model, prompt, imagesBase64, options, mode, useProxy = true, api = 'images' }) {
   const n = Math.min(Math.max(parseInt(options.n) || 1, 1), 10);
   const size = openaiSize(options.size);
+  const doFetch = useProxy ? proxiedFetch : fetch;   // 国内服务商绕过代理直连
 
   const hasInputImages = imagesBase64 && imagesBase64.length > 0;
-  console.log(`[OPENAI REQ] model=${model} mode=${mode} n=${n} size=${size} images=${imagesBase64.length} prompt="${(prompt||'').substring(0,50)}..."`);
+  console.log(`[${label} REQ] model=${model} mode=${mode} n=${n} size=${size} proxy=${useProxy} images=${imagesBase64.length} prompt="${(prompt||'').substring(0,50)}..."`);
 
-  let rawFetch, apiEndpoint;
-  if (hasInputImages) {
-    // ---------- 图像编辑：/v1/images/edits (multipart) ----------
-    // gpt-image-1 edits 每次请求 1 张图 + 可选 mask；这里取第一张
-    const fields = [
-      { name: 'model', value: model },
-      { name: 'prompt', value: prompt || '' },
-      { name: 'n', value: String(n) },
-      { name: 'size', value: size },
-    ];
-    // 把第一张输入图转成 PNG Buffer（统一为 image/png）
-    const raw0 = imagesBase64[0];
-    let b64 = raw0, mime = 'image/png';
-    if (typeof raw0 === 'string') {
-      if (raw0.startsWith('data:')) {
-        const mm = raw0.match(/^data:([^;]+);base64,(.*)$/s);
-        if (mm) { mime = mm[1]; b64 = mm[2]; }
-      } else if (raw0.startsWith('http')) {
-        const r = await proxiedFetch(raw0);
-        const buf = await r.buffer();
-        b64 = buf.toString('base64');
-        mime = r.headers.get('content-type') || 'image/png';
+  // 构建请求（按 base 派生端点），返回 { rawFetch, apiEndpoint }
+  async function buildRequest(base) {
+    if (api === 'chat') {
+      // 对话型多模态模型：/chat/completions
+      const contentParts = [];
+      if (prompt) contentParts.push({ type: 'text', text: prompt });
+      for (const img of imagesBase64) contentParts.push({ type: 'image_url', image_url: { url: img } });
+      const body = {
+        model,
+        messages: [{ role: 'user', content: contentParts.length === 1 && contentParts[0].type === 'text' ? prompt : contentParts }],
+        stream: false,
+      };
+      const apiEndpoint = `${base}/chat/completions`;
+      return { rawFetch: doFetch(apiEndpoint, { method: 'POST', headers: { 'Authorization': `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), apiEndpoint };
+    } else if (hasInputImages) {
+      // 图像编辑：/images/edits (multipart)
+      const fields = [
+        { name: 'model', value: model },
+        { name: 'prompt', value: prompt || '' },
+        { name: 'n', value: String(n) },
+        { name: 'size', value: size },
+      ];
+      const raw0 = imagesBase64[0];
+      let b64 = raw0, mime = 'image/png';
+      if (typeof raw0 === 'string') {
+        if (raw0.startsWith('data:')) {
+          const mm = raw0.match(/^data:([^;]+);base64,(.*)$/s);
+          if (mm) { mime = mm[1]; b64 = mm[2]; }
+        } else if (raw0.startsWith('http')) {
+          const r = await doFetch(raw0);
+          const buf = await r.buffer();
+          b64 = buf.toString('base64');
+          mime = r.headers.get('content-type') || 'image/png';
+        }
       }
+      fields.push({ name: 'image', filename: 'input.png', contentType: 'image/png', value: Buffer.from(b64, 'base64') });
+      const { body, contentType } = buildMultipart(fields);
+      const apiEndpoint = `${base}/images/edits`;
+      return { rawFetch: doFetch(apiEndpoint, { method: 'POST', headers: { 'Authorization': `Bearer ${key}`, 'Content-Type': contentType }, body }), apiEndpoint };
+    } else {
+      // 文生图：/images/generations (JSON)
+      const body = { model, prompt: prompt || '', n, size };
+      if (options.quality) body.quality = options.quality;
+      const apiEndpoint = `${base}/images/generations`;
+      return { rawFetch: doFetch(apiEndpoint, { method: 'POST', headers: { 'Authorization': `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), apiEndpoint };
     }
-    fields.push({
-      name: 'image', filename: 'input.png',
-      contentType: 'image/png',
-      value: Buffer.from(b64, 'base64')
-    });
-
-    const { body, contentType } = buildMultipart(fields);
-    apiEndpoint = openaiEditUrl();
-    rawFetch = proxiedFetch(apiEndpoint, {
-      method: 'POST',
-      headers: { 'Authorization': `Bearer ${OPENAI_KEY}`, 'Content-Type': contentType },
-      body
-    });
-  } else {
-    // ---------- 文生图：/v1/images/generations (JSON) ----------
-    const body = {
-      model,
-      prompt: prompt || '',
-      n,
-      size,
-    };
-    if (options.quality) body.quality = options.quality;
-    apiEndpoint = openaiGenUrl();
-    rawFetch = proxiedFetch(apiEndpoint, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${OPENAI_KEY}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(body),
-    });
   }
 
-  let resp;
-  try {
-    resp = await rawFetch;
-  } catch (netErr) {
-    // 网络层错误（DNS / 连接被重置 / TLS / 超时 / 代理）—— 完整透传真实原因
-    const reason = netErr.message || String(netErr);
-    console.error(`[OPENAI NET ERROR] ${reason}`, netErr.code || '');
-    const friendly = `无法连接到 OpenAI 接口：${reason}。\n` +
-      `可能原因：① 国内无法直连 api.openai.com，请在「设置」中填写可用的 OpenAI 接口地址（代理/中转）；② 网络代理未开启。`;
-    const err = new Error(friendly);
-    err.code = netErr.code || 'NETWORK_ERROR';
-    throw err;
+  async function fire(rawFetchP) {
+    try { return await rawFetchP; }
+    catch (netErr) {
+      const reason = netErr.message || String(netErr);
+      console.error(`[${label} NET ERROR] ${reason}`, netErr.code || '');
+      const friendly = `无法连接到 ${label} 接口：${reason}。\n请检查「设置」中的接口地址（Base URL）是否正确，以及网络代理是否可用。`;
+      const err = new Error(friendly);
+      err.code = netErr.code || 'NETWORK_ERROR';
+      throw err;
+    }
   }
 
-  const text = await resp.text();
+  let { rawFetch, apiEndpoint } = await buildRequest(baseUrl);
+  let resp = await fire(rawFetch);
+  let text = await resp.text();
+
+  // 自动重试：若响应是 HTML（说明 base 缺少 /v1 之类版本前缀），且 base 未含版本段，则用 /v1 重试一次
+  const isHtml = /<html|<!doctype html/i.test(text) || (resp.headers.get('content-type') || '').includes('text/html');
+  const hasVersionSeg = /\/v\d+(\/|$)/i.test(baseUrl);
+  if (isHtml && !hasVersionSeg) {
+    const retryBase = `${baseUrl}/v1`;
+    console.log(`[${label}] HTML response detected, retrying with ${retryBase}`);
+    ({ rawFetch, apiEndpoint } = await buildRequest(retryBase));
+    resp = await fire(rawFetch);
+    text = await resp.text();
+  }
+
   let data;
   try { data = JSON.parse(text); } catch (_) { data = {}; }
 
   if (!resp.ok) {
     const msg = data.error?.message || data.message || text.substring(0, 300);
-    const err = new Error(`OpenAI API error (${resp.status}): ${msg}`);
+    const err = new Error(`${label} API error (${resp.status}): ${msg}`);
     err.code = data.error?.code || resp.status;
     throw err;
   }
 
-  // gpt-image-1 返回 data[].b64_json；dall-e 返回 data[].url
+  // 多格式提取图片（兼容 images / chat-completions / Gemini 响应）
+  const extracted = extractAnyImages(data);
   const images = [];
-  const arr = data.data || [];
-  let idx = 0;
-  for (const item of arr) {
-    if (item.b64_json) {
-      const localPath = await saveBase64Image(item.b64_json, 'image/png', idx++);
-      images.push({ url: localPath || '', localPath });
-    } else if (item.url) {
-      const localPath = await downloadImage(item.url, images.length);
-      images.push({ url: item.url, localPath });
+  for (const ex of extracted) {
+    let localPath = null, src = '';
+    if (ex.b64) {
+      localPath = await saveBase64Image(ex.b64, ex.mime || 'image/png', images.length);
+      src = localPath || '';
+    } else if (ex.url) {
+      localPath = await downloadImage(ex.url, images.length);
+      src = ex.url;
     }
+    if (localPath || src) images.push({ url: src, localPath });
   }
 
-  console.log(`[OPENAI DONE] ${images.length} image(s) generated (${apiEndpoint})`);
+  if (images.length === 0) {
+    // 未提取到图片：打印原始响应前 1000 字符，便于排查格式
+    console.log(`[${label} WARN] 0 images extracted. Raw response (first 1000 chars):`);
+    console.log(text.substring(0, 1000));
+    // 提取模型返回的文本（若有），给出有意义的错误而非“成功 0 张”
+    let replyText = '';
+    const ch0 = (data.choices || [])[0];
+    const c = ch0?.message?.content;
+    if (typeof c === 'string') replyText = c;
+    else if (Array.isArray(c)) replyText = c.filter(p => typeof p?.text === 'string').map(p => p.text).join(' ');
+    replyText = replyText.replace(/\s+/g, ' ').trim().substring(0, 180);
+    const hint = replyText
+      ? `模型未返回图片，回复：${replyText}`
+      : '模型未返回图片。该模型可能不支持图像生成、拒绝了请求，或响应格式未识别。';
+    const err = new Error(`${label}：${hint}`);
+    err.code = 'NO_IMAGE';
+    throw err;
+  }
+  console.log(`[${label} DONE] ${images.length} image(s) generated (${apiEndpoint})`);
 
   return {
     images,
@@ -603,6 +691,29 @@ async function generateOpenAI(model, prompt, imagesBase64, options, mode) {
     usage: { image_count: images.length },
     requestId: data.id || ''
   };
+}
+
+// OpenAI（GPT-Image）
+async function generateOpenAI(model, prompt, imagesBase64, options, mode) {
+  return generateOpenAICompatible({
+    key: OPENAI_KEY, baseUrl: OPENAI_BASE, label: 'OpenAI',
+    model, prompt, imagesBase64, options, mode
+  });
+}
+
+// Chiplingo（glm-image / cogview-4 / gpt-5.5 / claude-opus-4-8 / gemini-3.1-pro-preview）—— 国内服务，绕过代理直连
+async function generateChiplingo(model, prompt, imagesBase64, options, mode) {
+  if (!CHIPLINGO_BASE) {
+    const err = new Error('Chiplingo 接口地址（Base URL）未配置，请在「设置」中填写。');
+    err.code = 'NO_BASE_URL';
+    throw err;
+  }
+  return generateOpenAICompatible({
+    key: CHIPLINGO_KEY, baseUrl: CHIPLINGO_BASE, label: 'Chiplingo',
+    model, prompt, imagesBase64, options, mode,
+    api: options.modelApi || 'images',     // 由前端按模型类型传入：images | chat
+    useProxy: false   // 国内服务不走代理，避免被海外节点 TLS 掐断
+  });
 }
 
 /* ------------------------------------------------------------------ */
@@ -617,6 +728,9 @@ app.get('/api/status', (req, res) => {
     googleKeyPreview: GOOGLE_KEY ? GOOGLE_KEY.substring(0, 8) + '...' : 'Not configured',
     openaiConfigured: !!OPENAI_KEY,
     openaiKeyPreview: OPENAI_KEY ? OPENAI_KEY.substring(0, 8) + '...' : 'Not configured',
+    chiplingoConfigured: !!(CHIPLINGO_KEY && CHIPLINGO_BASE),
+    chiplingoKeyPreview: CHIPLINGO_KEY ? CHIPLINGO_KEY.substring(0, 8) + '...' : 'Not configured',
+    chiplingoBaseUrl: CHIPLINGO_BASE,
     proxyConfigured: !!PROXY_URL,
     proxyPreview: PROXY_URL || '',
     savePath: getSavePath(),
@@ -687,6 +801,37 @@ app.post('/api/save-openai-baseurl', (req, res) => {
 });
 
 /* ------------------------------------------------------------------ */
+/*  路由：保存 Chiplingo API Key                                        */
+/* ------------------------------------------------------------------ */
+
+app.post('/api/save-chiplingo-key', (req, res) => {
+  const { apiKey } = req.body;
+  if (!apiKey || typeof apiKey !== 'string') {
+    return res.status(400).json({ error: 'Invalid API Key' });
+  }
+  CHIPLINGO_KEY = apiKey.trim();
+  CONFIG.chiplingoKey = CHIPLINGO_KEY;
+  saveConfigFile();
+  res.json({ success: true, keyPreview: CHIPLINGO_KEY.substring(0, 8) + '...' });
+});
+
+/* ------------------------------------------------------------------ */
+/*  路由：保存 Chiplingo 接口地址 (Base URL)                            */
+/* ------------------------------------------------------------------ */
+
+app.post('/api/save-chiplingo-baseurl', (req, res) => {
+  let { baseUrl } = req.body;
+  if (typeof baseUrl !== 'string') {
+    return res.status(400).json({ error: 'Invalid baseUrl' });
+  }
+  baseUrl = baseUrl.trim().replace(/\/+$/, '');
+  CHIPLINGO_BASE = baseUrl;
+  CONFIG.chiplingoBaseUrl = baseUrl;
+  saveConfigFile();
+  res.json({ success: true, baseUrl });
+});
+
+/* ------------------------------------------------------------------ */
 /*  路由：保存 HTTP/HTTPS 代理地址（Clash / V2Ray 等）                   */
 /* ------------------------------------------------------------------ */
 
@@ -712,6 +857,8 @@ function saveConfigFile() {
     googleApiKey: CONFIG.googleApiKey || '',
     openaiKey: CONFIG.openaiKey || '',
     openaiBaseUrl: CONFIG.openaiBaseUrl || '',
+    chiplingoKey: CONFIG.chiplingoKey || '',
+    chiplingoBaseUrl: CONFIG.chiplingoBaseUrl || '',
     proxyUrl: CONFIG.proxyUrl || '',
     savePath: CONFIG.savePath || ''
   }, null, 2));
@@ -723,6 +870,7 @@ app.get('/api/config', (req, res) => {
     savePathIsDefault: !CONFIG.savePath,
     defaultPath: path.join(__dirname, 'output'),
     openaiBaseUrl: OPENAI_BASE,
+    chiplingoBaseUrl: CHIPLINGO_BASE,
     proxyUrl: PROXY_URL
   });
 });
@@ -850,10 +998,11 @@ app.delete('/api/history/:name/prompt', (req, res) => {
 app.post('/api/generate', upload.array('images', 9), async (req, res) => {
   try {
     // 解析表单字段
-    const provider = req.body.provider || 'wanxiang';     // wanxiang | google | openai
+    const provider = req.body.provider || 'wanxiang';     // wanxiang | google | openai | chiplingo
     const mode     = req.body.mode || 'text2img';         // text2img | edit | sequential | interleave
-    const defaultModel = provider === 'google' ? 'gemini-3.1-flash-image'
-                       : provider === 'openai' ? 'gpt-image-1'
+    const defaultModel = provider === 'google'    ? 'gemini-3.1-flash-image'
+                       : provider === 'openai'    ? 'gpt-image-1'
+                       : provider === 'chiplingo' ? 'glm-image'
                        : 'wan2.7-image-pro';
     const model    = req.body.model || defaultModel;
     const prompt   = req.body.prompt || '';
@@ -867,6 +1016,13 @@ app.post('/api/generate', upload.array('images', 9), async (req, res) => {
     } else if (provider === 'openai') {
       if (!OPENAI_KEY) {
         return res.status(400).json({ error: 'OpenAI API Key not configured. Please set it first.' });
+      }
+    } else if (provider === 'chiplingo') {
+      if (!CHIPLINGO_KEY) {
+        return res.status(400).json({ error: 'Chiplingo API Key not configured. Please set it first.' });
+      }
+      if (!CHIPLINGO_BASE) {
+        return res.status(400).json({ error: 'Chiplingo Base URL not configured. Please set it first.' });
       }
     } else {
       if (!API_KEY) {
@@ -908,6 +1064,13 @@ app.post('/api/generate', upload.array('images', 9), async (req, res) => {
     // ---------- OpenAI (GPT-Image) 分支 ----------
     if (provider === 'openai') {
       const result = await generateOpenAI(model, prompt, imagesBase64, options, mode);
+      recordImagesMeta(result.images, { prompt, model, mode, provider });
+      return res.json({ success: true, ...result });
+    }
+
+    // ---------- Chiplingo (glm-image / cogview-4) 分支 ----------
+    if (provider === 'chiplingo') {
+      const result = await generateChiplingo(model, prompt, imagesBase64, options, mode);
       recordImagesMeta(result.images, { prompt, model, mode, provider });
       return res.json({ success: true, ...result });
     }
@@ -1031,6 +1194,7 @@ function startServer(port) {
     console.log(`  Wanxiang API: ${API_KEY ? 'Configured (' + API_KEY.substring(0, 8) + '...)' : 'Not configured'}`);
     console.log(`  Google API:   ${GOOGLE_KEY ? 'Configured (' + GOOGLE_KEY.substring(0, 8) + '...)' : 'Not configured'}`);
     console.log(`  OpenAI API:   ${OPENAI_KEY ? 'Configured (' + OPENAI_KEY.substring(0, 8) + '...)' : 'Not configured'}`);
+    console.log(`  Chiplingo:    ${CHIPLINGO_KEY && CHIPLINGO_BASE ? CHIPLINGO_BASE : 'Not configured'}`);
     console.log(`  Proxy:        ${PROXY_URL ? PROXY_URL : 'Not configured'}`);
     console.log('  ====================================================');
     console.log('');
