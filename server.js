@@ -39,17 +39,12 @@ const PORT = 3000;
 const configPath = path.join(__dirname, 'config.json');
 const envPath    = path.join(__dirname, '.env.json');
 
-// config.json 结构：{ apiKey, googleApiKey, openaiKey, openaiBaseUrl, chiplingoKey, chiplingoBaseUrl, proxyUrl, savePath }
+// config.json 结构：{ googleApiKey, openaiKey, openaiBaseUrl, chiplingoKey, chiplingoBaseUrl, proxyUrl, savePath }
 function loadConfig() {
   let cfg = {};
   if (fs.existsSync(configPath)) {
     try { cfg = JSON.parse(fs.readFileSync(configPath, 'utf-8')); } catch (_) {}
   }
-  // 兼容旧版：从 .env.json 迁移 API Key
-  if (!cfg.apiKey && fs.existsSync(envPath)) {
-    try { cfg.apiKey = JSON.parse(fs.readFileSync(envPath, 'utf-8')).DASHSCOPE_API_KEY || ''; } catch (_) {}
-  }
-  if (!cfg.apiKey) cfg.apiKey = process.env.DASHSCOPE_API_KEY || '';
   if (!cfg.googleApiKey) cfg.googleApiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '';
   if (!cfg.openaiKey) cfg.openaiKey = process.env.OPENAI_API_KEY || '';
   if (!cfg.openaiBaseUrl) cfg.openaiBaseUrl = process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1';
@@ -62,7 +57,6 @@ function loadConfig() {
 }
 
 let CONFIG = loadConfig();
-let API_KEY = CONFIG.apiKey || '';
 let GOOGLE_KEY = CONFIG.googleApiKey || '';
 let OPENAI_KEY = CONFIG.openaiKey || '';
 let OPENAI_BASE = (CONFIG.openaiBaseUrl || 'https://api.openai.com/v1').replace(/\/+$/, '');
@@ -80,14 +74,6 @@ function ensureSaveDir() {
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
   return dir;
 }
-
-const BASE_URL = 'https://dashscope.aliyuncs.com/api/v1';
-
-// 同步接口
-const SYNC_URL  = `${BASE_URL}/services/aigc/multimodal-generation/generation`;
-// 异步接口（创建任务 / 查询任务）
-const ASYNC_URL = `${BASE_URL}/services/aigc/image-generation/generation`;
-const TASK_URL  = `${BASE_URL}/tasks`;
 
 /* ------------------------------------------------------------------ */
 /*  Express 初始化                                                     */
@@ -121,100 +107,6 @@ const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 20 * 1024 * 1024 } // 20MB
 });
-
-/* ------------------------------------------------------------------ */
-/*  辅助：构建请求体                                                     */
-/* ------------------------------------------------------------------ */
-
-function buildRequestBody(mode, model, prompt, imagesBase64, options) {
-  const content = [];
-
-  // 文本提示词放在最前面（某些模式要求）
-  if (prompt) {
-    content.push({ text: prompt });
-  }
-
-  // 添加图片
-  if (imagesBase64 && imagesBase64.length > 0) {
-    for (const img of imagesBase64) {
-      content.push({ image: img });
-    }
-  }
-
-  const messages = [{ role: 'user', content }];
-
-  const parameters = {
-    n: options.n || 1,
-    size: options.size || '2K',
-    watermark: false,
-  };
-
-  // wan2.7 组图模式
-  if (mode === 'sequential') {
-    parameters.enable_sequential = true;
-  }
-
-  // wan2.7 思考模式（仅文生图时有效）
-  if (options.thinking_mode !== undefined) {
-    parameters.thinking_mode = options.thinking_mode;
-  }
-
-  // wan2.6 特有参数
-  if (model === 'wan2.6-image') {
-    if (mode === 'interleave') {
-      parameters.enable_interleave = true;
-      if (options.max_images) parameters.max_images = options.max_images;
-    } else {
-      parameters.enable_interleave = false;
-      if (options.prompt_extend !== undefined) parameters.prompt_extend = options.prompt_extend;
-    }
-  }
-
-  // 反向提示词
-  if (options.negative_prompt) {
-    parameters.negative_prompt = options.negative_prompt;
-  }
-
-  // bbox_list（交互式编辑）
-  if (options.bbox_list) {
-    parameters.bbox_list = options.bbox_list;
-  }
-
-  // 颜色调色板
-  if (options.color_palette) {
-    parameters.color_palette = options.color_palette;
-  }
-
-  // 随机种子
-  if (options.seed !== undefined && options.seed !== null) {
-    parameters.seed = options.seed;
-  }
-
-  return { model, input: { messages }, parameters };
-}
-
-/* ------------------------------------------------------------------ */
-/*  辅助：轮询异步任务                                                   */
-/* ------------------------------------------------------------------ */
-
-async function pollTask(taskId, maxRetries = 120, interval = 5000) {
-  for (let i = 0; i < maxRetries; i++) {
-    await new Promise(r => setTimeout(r, interval));
-
-    const resp = await proxiedFetch(`${TASK_URL}/${taskId}`, {
-      headers: { 'Authorization': `Bearer ${API_KEY}` }
-    });
-    const data = await resp.json();
-
-    const status = data.output?.task_status;
-    if (status === 'SUCCEEDED') return data;
-    if (status === 'FAILED' || status === 'CANCELED' || status === 'UNKNOWN') {
-      throw new Error(data.message || `Task failed: ${status}`);
-    }
-    // PENDING / RUNNING → 继续轮询
-  }
-  throw new Error('Task timed out');
-}
 
 /* ------------------------------------------------------------------ */
 /*  辅助：下载图片到本地并返回本地路径                                     */
@@ -722,8 +614,6 @@ async function generateChiplingo(model, prompt, imagesBase64, options, mode) {
 
 app.get('/api/status', (req, res) => {
   res.json({
-    configured: !!API_KEY,
-    keyPreview: API_KEY ? API_KEY.substring(0, 8) + '...' : 'Not configured',
     googleConfigured: !!GOOGLE_KEY,
     googleKeyPreview: GOOGLE_KEY ? GOOGLE_KEY.substring(0, 8) + '...' : 'Not configured',
     openaiConfigured: !!OPENAI_KEY,
@@ -736,21 +626,6 @@ app.get('/api/status', (req, res) => {
     savePath: getSavePath(),
     savePathIsDefault: !CONFIG.savePath
   });
-});
-
-/* ------------------------------------------------------------------ */
-/*  路由：保存 API Key                                                  */
-/* ------------------------------------------------------------------ */
-
-app.post('/api/save-key', (req, res) => {
-  const { apiKey } = req.body;
-  if (!apiKey || typeof apiKey !== 'string') {
-    return res.status(400).json({ error: 'Invalid API Key' });
-  }
-  API_KEY = apiKey.trim();
-  CONFIG.apiKey = API_KEY;
-  saveConfigFile();
-  res.json({ success: true, keyPreview: API_KEY.substring(0, 8) + '...' });
 });
 
 /* ------------------------------------------------------------------ */
@@ -853,7 +728,6 @@ app.post('/api/save-proxy', (req, res) => {
 
 function saveConfigFile() {
   fs.writeFileSync(configPath, JSON.stringify({
-    apiKey: CONFIG.apiKey || '',
     googleApiKey: CONFIG.googleApiKey || '',
     openaiKey: CONFIG.openaiKey || '',
     openaiBaseUrl: CONFIG.openaiBaseUrl || '',
@@ -998,12 +872,11 @@ app.delete('/api/history/:name/prompt', (req, res) => {
 app.post('/api/generate', upload.array('images', 9), async (req, res) => {
   try {
     // 解析表单字段
-    const provider = req.body.provider || 'wanxiang';     // wanxiang | google | openai | chiplingo
+    const provider = req.body.provider || 'google';       // google | openai | chiplingo
     const mode     = req.body.mode || 'text2img';         // text2img | edit | sequential | interleave
     const defaultModel = provider === 'google'    ? 'gemini-3.1-flash-image'
                        : provider === 'openai'    ? 'gpt-image-1'
-                       : provider === 'chiplingo' ? 'glm-image'
-                       : 'wan2.7-image-pro';
+                       : 'gemini-3.1-flash-image';
     const model    = req.body.model || defaultModel;
     const prompt   = req.body.prompt || '';
     const options  = JSON.parse(req.body.options || '{}');
@@ -1025,9 +898,7 @@ app.post('/api/generate', upload.array('images', 9), async (req, res) => {
         return res.status(400).json({ error: 'Chiplingo Base URL not configured. Please set it first.' });
       }
     } else {
-      if (!API_KEY) {
-        return res.status(400).json({ error: 'API Key not configured. Please set it first.' });
-      }
+      return res.status(400).json({ error: `Unknown provider: ${provider}` });
     }
 
     // 将上传的图片转为 base64
@@ -1075,107 +946,51 @@ app.post('/api/generate', upload.array('images', 9), async (req, res) => {
       return res.json({ success: true, ...result });
     }
 
-    // ---------- 万相（默认）分支 ----------
-    // 构建请求体
-    const body = buildRequestBody(mode, model, prompt, imagesBase64, options);
-
-    console.log(`[REQ] mode=${mode} model=${model} images=${imagesBase64.length} prompt="${prompt.substring(0, 50)}..."`);
-
-    // 尝试同步调用
-    let syncSuccess = false;
-    let result = null;
-
-    try {
-      const syncResp = await proxiedFetch(SYNC_URL, {
-        method: 'POST',
-        headers: {
-          'Content-Type':  'application/json',
-          'Authorization': `Bearer ${API_KEY}`,
-        },
-        body: JSON.stringify(body),
-      });
-
-      const syncData = await syncResp.json();
-
-      if (syncData.output?.choices) {
-        syncSuccess = true;
-        result = syncData;
-      } else if (syncData.output?.task_id) {
-        console.log(`[ASYNC] Sync API returned task_id: ${syncData.output.task_id}, polling...`);
-        result = await pollTask(syncData.output.task_id);
-        syncSuccess = true;
-      } else if (syncData.code || syncData.message) {
-        console.log(`[SYNC FAIL] ${syncData.code}: ${syncData.message}, trying async API...`);
-      }
-    } catch (e) {
-      console.log(`[SYNC ERROR] ${e.message}, trying async API...`);
-    }
-
-    // 如果同步失败，尝试异步调用
-    if (!syncSuccess) {
-      console.log('[ASYNC] Creating async task...');
-      const asyncResp = await proxiedFetch(ASYNC_URL, {
-        method: 'POST',
-        headers: {
-          'Content-Type':    'application/json',
-          'Authorization':   `Bearer ${API_KEY}`,
-          'X-DashScope-Async': 'enable',
-        },
-        body: JSON.stringify(body),
-      });
-
-      const asyncData = await asyncResp.json();
-
-      if (asyncData.code || asyncData.message) {
-        return res.status(400).json({
-          error: asyncData.message || 'Failed to create task',
-          code: asyncData.code
-        });
-      }
-
-      const taskId = asyncData.output?.task_id;
-      if (!taskId) {
-        return res.status(500).json({ error: 'Failed to get task ID' });
-      }
-
-      console.log(`[ASYNC] task_id=${taskId}, polling...`);
-      result = await pollTask(taskId);
-    }
-
-    // 处理结果
-    const images = [];
-    const texts  = [];
-    const choices = result.output?.choices || [];
-
-    for (const choice of choices) {
-      const contents = choice.message?.content || [];
-      for (const item of contents) {
-        if (item.type === 'image' && item.image) {
-          const localPath = await downloadImage(item.image, images.length);
-          images.push({ url: item.image, localPath });
-        } else if (item.type === 'text' && item.text) {
-          texts.push(item.text);
-        }
-      }
-    }
-
-    console.log(`[DONE] ${images.length} image(s) generated`);
-
-    recordImagesMeta(images, { prompt, model, mode, provider });
-
-    res.json({
-      success: true,
-      images,
-      texts,
-      usage: result.usage || {},
-      requestId: result.request_id || ''
-    });
+    return res.status(400).json({ error: `Unknown provider: ${provider}` });
 
   } catch (error) {
     console.error('[ERROR]', error);
     res.status(500).json({ error: error.message || 'Internal server error' });
   }
 });
+
+/* ------------------------------------------------------------------ */
+/*  心跳：浏览器页面全部关闭后自动退出服务（配合托盘自动消失）            */
+/* ------------------------------------------------------------------ */
+
+let hb_last = 0;        // 最近一次心跳时间
+let hb_seen = false;    // 是否收到过心跳（浏览器曾连接过）
+let hb_byeTimer = null; // 页面卸载（关闭/刷新）beacon 触发的延迟退出
+
+// 前端每 10 秒上报一次
+app.get('/api/heartbeat', (req, res) => {
+  hb_last = Date.now();
+  hb_seen = true;
+  if (hb_byeTimer) { clearTimeout(hb_byeTimer); hb_byeTimer = null; }  // 仍有页面存活 → 取消退出
+  res.json({ ok: true });
+});
+
+// 页面卸载时 sendBeacon 通知；12 秒内无新心跳则退出（> 心跳间隔，容忍刷新与多标签）
+app.post('/api/bye', (req, res) => {
+  res.json({ ok: true });
+  if (!hb_byeTimer) {
+    hb_byeTimer = setTimeout(() => {
+      console.log('[EXIT] Browser page closed (pagehide beacon), shutting down.');
+      process.exit(0);
+    }, 12000);
+  }
+});
+
+// 看门狗：浏览器连接过且 90 秒无心跳（后台标签节流容忍）→ 退出
+function startHeartbeatWatchdog() {
+  setInterval(() => {
+    if (!hb_seen) return;  // 浏览器从未连接过（托盘已自动开浏览器），不自动退出
+    if (Date.now() - hb_last > 90000) {
+      console.log('[EXIT] No heartbeat for 90s, shutting down.');
+      process.exit(0);
+    }
+  }, 5000);
+}
 
 /* ------------------------------------------------------------------ */
 /*  启动服务（带端口冲突自动处理）                                       */
@@ -1191,7 +1006,6 @@ function startServer(port) {
     console.log('       Wanxiang Image Studio');
     console.log('  ====================================================');
     console.log(`  URL:  http://localhost:${actual}`);
-    console.log(`  Wanxiang API: ${API_KEY ? 'Configured (' + API_KEY.substring(0, 8) + '...)' : 'Not configured'}`);
     console.log(`  Google API:   ${GOOGLE_KEY ? 'Configured (' + GOOGLE_KEY.substring(0, 8) + '...)' : 'Not configured'}`);
     console.log(`  OpenAI API:   ${OPENAI_KEY ? 'Configured (' + OPENAI_KEY.substring(0, 8) + '...)' : 'Not configured'}`);
     console.log(`  Chiplingo:    ${CHIPLINGO_KEY && CHIPLINGO_BASE ? CHIPLINGO_BASE : 'Not configured'}`);
@@ -1200,8 +1014,11 @@ function startServer(port) {
     console.log('');
 
     // 通知 VBS 浏览器脚本实际端口号（写入临时文件）
-    const flagFile = path.join(require('os').tmpdir(), 'wanxiang_port.txt');
+    const flagFile = path.join(require('os').tmpdir(), 'imagestudio_port.txt');
     fs.writeFileSync(flagFile, String(actual));
+
+    // 启动心跳看门狗（浏览器页面全部关闭 → 自动退出进程）
+    startHeartbeatWatchdog();
   });
 
   server.on('error', (err) => {

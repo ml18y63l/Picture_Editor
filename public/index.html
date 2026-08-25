@@ -1039,10 +1039,7 @@
       <div class="form-section">
         <label class="form-label">模型服务商</label>
         <div class="provider-tabs">
-          <button class="provider-tab active" data-provider="wanxiang">
-            <span style="font-size:16px;">🎨</span> 万相（阿里云）
-          </button>
-          <button class="provider-tab" data-provider="google">
+          <button class="provider-tab active" data-provider="google">
             <span style="font-size:16px;">✦</span> Google Gemini
           </button>
           <button class="provider-tab" data-provider="openai">
@@ -1222,34 +1219,7 @@
       <div class="settings-col">
         <div class="settings-col-title">模型服务商 · API Key</div>
 
-    <!-- Card 1: API Key -->
-    <div class="settings-card">
-      <div class="settings-card-head">
-        <div class="icon-badge">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/>
-          </svg>
-        </div>
-        <div class="settings-card-titles">
-          <div class="t">API Key 配置</div>
-          <div class="s">阿里云百炼平台密钥</div>
-        </div>
-      </div>
-      <div class="settings-input-row">
-        <input type="password" id="settingsApiKeyInput" placeholder="sk-xxxxxxxxxxxxxxxx">
-        <button class="btn-sm btn-primary" onclick="saveSettingsKey()">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;"><polyline points="20 6 9 17 4 12"/></svg>
-          更新 Key
-        </button>
-      </div>
-      <div class="settings-hint">获取地址：<a href="https://help.aliyun.com/zh/model-studio/get-api-key" target="_blank" style="color:var(--accent2)">帮助文档</a></div>
-      <div class="verify-status ok" id="verifyStatus">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-        <span id="verifyText">已验证：验证通过</span>
-      </div>
-    </div>
-
-    <!-- Card 2: Google API Key -->
+    <!-- Card: Google API Key -->
     <div class="settings-card">
       <div class="settings-card-head">
         <div class="icon-badge">
@@ -1325,7 +1295,7 @@
         </div>
         <div class="settings-card-titles">
           <div class="t">Chiplingo API Key</div>
-          <div class="s">glm-image / cogview-4（需手动填写 Key 与接口地址）</div>
+          <div class="s">Gemini / GPT 图像模型（需手动填写 Key 与接口地址）</div>
         </div>
       </div>
       <div class="settings-input-row">
@@ -1456,16 +1426,11 @@
 <script>
   /* ===== State ===== */
   let currentMode = 'text2img';
-  let currentProvider = 'wanxiang';
+  let currentProvider = 'google';
   let uploadedFiles = [];  // { file, dataUrl }
 
   // 各服务商可选模型
   const MODELS = {
-    wanxiang: [
-      { value: 'wan2.7-image-pro', label: 'wan2.7-image-pro（专业版，支持4K）' },
-      { value: 'wan2.7-image',     label: 'wan2.7-image（快速版）' },
-      { value: 'wan2.6-image',     label: 'wan2.6-image（图文混排）' },
-    ],
     google: [
       { value: 'gemini-3.1-flash-image', label: 'Gemini 3.1 Flash Image（Nano Banana 2，推荐）' },
       { value: 'gemini-3-pro-image',     label: 'Gemini 3 Pro Image（Nano Banana Pro，专业）' },
@@ -1476,11 +1441,10 @@
       { value: 'dall-e-3',    label: 'DALL·E 3（仅文生图）' },
     ],
     chiplingo: [
-      { value: 'glm-image', label: 'glm-image（智谱 GLM 图像）', api: 'images' },
-      { value: 'cogview-4', label: 'cogview-4（智谱 CogView-4）', api: 'images' },
-      { value: 'gpt-5.5', label: 'gpt-5.5', api: 'chat' },
-      { value: 'claude-opus-4-8', label: 'claude-opus-4-8', api: 'chat' },
+      { value: 'gemini-3.1-flash-image', label: 'gemini-3.1-flash-image（Nano Banana 2，推荐）', api: 'chat' },
+      { value: 'gemini-3-pro-image',     label: 'gemini-3-pro-image（Nano Banana Pro）', api: 'chat' },
       { value: 'gemini-3.1-pro-preview', label: 'gemini-3.1-pro-preview', api: 'chat' },
+      { value: 'gpt-image-2',            label: 'gpt-image-2', api: 'images' },
     ]
   };
 
@@ -1511,6 +1475,17 @@
     refreshModelList();
     setupResultDropAnywhere();
   });
+
+  /* ===== Heartbeat：页面全部关闭 → 服务与托盘自动退出 ===== */
+  (function startHeartbeat() {
+    const beat = () => fetch('/api/heartbeat', { cache: 'no-store' }).catch(() => {});
+    beat();                       // 打开页面立即上报一次
+    setInterval(beat, 10000);     // 每 10 秒一次
+    // 关闭/刷新页面时通知后端；若 12 秒内无其它页面的心跳，服务自动退出
+    window.addEventListener('pagehide', () => {
+      try { navigator.sendBeacon('/api/bye'); } catch (e) {}
+    });
+  })();
 
   /* ===== 全局拖拽：把结果图拖到左侧任意区域也能接收 ===== */
   function setupResultDropAnywhere() {
@@ -1563,12 +1538,11 @@
 
   /* ===== API Status ===== */
   // apiKeyStatus 缓存各服务商状态，供切换提示
-  let _statusCache = { wanxiang: false, google: false, openai: false, chiplingo: false, proxy: false, proxyPreview: '' };
+  let _statusCache = { google: false, openai: false, chiplingo: false, proxy: false, proxyPreview: '' };
   // 各服务商显示名与对应 status 字段映射
   const PROVIDER_META = {
-    wanxiang:  { name: '万相',      okKey: 'configured',        previewKey: 'keyPreview' },
-    google:    { name: 'Google',    okKey: 'googleConfigured',  previewKey: 'googleKeyPreview' },
-    openai:    { name: 'OpenAI',    okKey: 'openaiConfigured',  previewKey: 'openaiKeyPreview' },
+    google:    { name: 'Google',    okKey: 'googleConfigured',    previewKey: 'googleKeyPreview' },
+    openai:    { name: 'OpenAI',    okKey: 'openaiConfigured',    previewKey: 'openaiKeyPreview' },
     chiplingo: { name: 'Chiplingo', okKey: 'chiplingoConfigured', previewKey: 'chiplingoKeyPreview' },
   };
   async function checkApiStatus() {
@@ -1576,7 +1550,6 @@
       const resp = await fetch('/api/status');
       const data = await resp.json();
       _statusCache = {
-        wanxiang: !!data.configured,
         google:   !!data.googleConfigured,
         openai:   !!data.openaiConfigured,
         chiplingo:!!data.chiplingoConfigured,
@@ -1655,8 +1628,6 @@
     } catch (e) {}
     updateVerifyStatusProxy();
     updateVerifyStatusChiplingo();
-    // 根据是否配置更新验证状态徽章
-    updateVerifyStatus();
     updateVerifyStatusGoogle();
     updateVerifyStatusOpenAI();
   }
@@ -1835,43 +1806,8 @@
       }
     } catch (e) { showToast('保存失败: ' + e.message, 'error'); }
   }
-  function updateVerifyStatus() {
-    const box   = document.getElementById('verifyStatus');
-    const txt   = document.getElementById('verifyText');
-    const input = document.getElementById('settingsApiKeyInput');
-    const configured = document.getElementById('apiDot').classList.contains('ok');
-    if (configured) {
-      box.className = 'verify-status ok';
-      txt.textContent = '已验证：验证通过';
-      input.placeholder = '已配置，如需修改请输入新 Key';
-    } else {
-      box.className = 'verify-status no';
-      txt.textContent = '未配置：请输入 API Key 后点击「更新 Key」';
-      input.placeholder = 'sk-xxxxxxxxxxxxxxxx';
-    }
-  }
   function hideSettingsModal() {
     document.getElementById('settingsModal').classList.remove('active');
-  }
-  async function saveSettingsKey() {
-    const key = document.getElementById('settingsApiKeyInput').value.trim();
-    if (!key) { showToast('请输入 API Key', 'error'); return; }
-    try {
-      const resp = await fetch('/api/save-key', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ apiKey: key })
-      });
-      const data = await resp.json();
-      if (data.success) {
-        document.getElementById('settingsApiKeyInput').value = '';
-        await checkApiStatus();
-        updateVerifyStatus();
-        showToast('API Key 已保存', 'success');
-      } else {
-        showToast(data.error || '保存失败', 'error');
-      }
-    } catch (e) { showToast('保存失败: ' + e.message, 'error'); }
   }
   async function saveSavePath() {
     const savePath = document.getElementById('settingsSavePath').value.trim();
@@ -2012,7 +1948,7 @@
   function renderPromptBlock(item) {
     if (!item.hasPrompt) return '';
     const prov = item.provider || 'wanxiang';
-    const provName = { wanxiang: '万相', google: 'Google', openai: 'OpenAI', chiplingo: 'Chiplingo' }[prov] || prov;
+    const provName = { google: 'Google', openai: 'OpenAI', chiplingo: 'Chiplingo' }[prov] || prov;
     const safe = String(item.prompt || '')
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;');
@@ -2074,50 +2010,35 @@
     const nSelect = document.getElementById('nSelect');
     const imgCountHint = document.getElementById('imgCountHint');
     const model = document.getElementById('modelSelect').value;
-    const isWan26 = model === 'wan2.6-image';
     const isGoogle = currentProvider === 'google';
     const isDalle = model === 'dall-e-3';
-    const isWanxiang = currentProvider === 'wanxiang';
 
-    // Reset all
+    // Reset all（wan2.6/2.7 选项保留隐藏——已无万相，永不显示）
     uploadSection.style.display = 'none';
     negSection.style.display = 'none';
-    wan26Opt.style.display = 'none';
-    wan27Opt.style.display = 'none';
+    if (wan26Opt) wan26Opt.style.display = 'none';
+    if (wan27Opt) wan27Opt.style.display = 'none';
 
     switch (currentMode) {
       case 'text2img':
         promptInput.placeholder = isGoogle
           ? 'Describe the image to generate...\n例如：A kawaii-style sticker of a happy red panda'
-          : '描述你想要生成的图片内容...\n例如：一间有着精致窗户的花店，漂亮的木质门，摆放着花朵';
-        if (isWanxiang) wan27Opt.style.display = 'block';
+          : '描述你想要生成的图片内容...\n例如：一只可爱的橘猫坐在阳光明媚的窗台上，背景是蓝天白云';
         break;
 
       case 'edit':
         uploadSection.style.display = 'block';
-        imgCountHint.textContent = isWan26 ? '(1-4张)' : (isGoogle ? '(最多14张)' : ((currentProvider === 'openai' || currentProvider === 'chiplingo') ? '(仅1张)' : '(1-9张)'));
-        if (isWanxiang) negSection.style.display = 'block';
+        imgCountHint.textContent = isGoogle ? '(最多14张)'
+          : ((currentProvider === 'openai' || currentProvider === 'chiplingo') ? '(仅1张)' : '(1-9张)');
         promptInput.placeholder = isGoogle
           ? 'Describe how to edit the image...\n例如：Add a small knitted wizard hat on the cat'
           : '描述你希望对图片进行的编辑...\n例如：把图2的涂鸦喷绘在图1的汽车上';
-        if (isWan26) {
-          wan26Opt.style.display = 'block';
-          document.getElementById('interleaveCheck').checked = false;
-        } else if (isWanxiang) {
-          wan27Opt.style.display = 'block';
-        }
         break;
 
       case 'sequential':
         promptInput.placeholder = isGoogle
           ? 'Describe multiple images / interleaved story...\n例如：A 3-panel comic in noir style'
           : '描述组图内容，每张图片的场景...\n例如：电影感组图，同一只流浪橘猫的四季故事';
-        if (isWan26) {
-          wan26Opt.style.display = 'block';
-          document.getElementById('interleaveCheck').checked = true;
-        } else if (isWanxiang) {
-          wan27Opt.style.display = 'block';
-        }
         // Allow more images for sequential mode
         nSelect.innerHTML = '';
         for (let i = 1; i <= 12; i++) {
@@ -2129,8 +2050,7 @@
     // Reset nSelect for non-sequential
     if (currentMode !== 'sequential') {
       nSelect.innerHTML = '';
-      // OpenAI gpt-image-1 最多 10 张；dall-e-3 只支持 1 张；Chiplingo 最多 4 张
-      const maxN = isDalle ? 1 : (currentProvider === 'openai' ? 10 : (currentProvider === 'chiplingo' ? 4 : 4));
+      const maxN = isDalle ? 1 : (currentProvider === 'openai' ? 10 : 4);
       for (let i = 1; i <= maxN; i++) {
         nSelect.innerHTML += `<option value="${i}" ${i === 1 ? 'selected' : ''}>${i} 张</option>`;
       }
@@ -2200,7 +2120,7 @@
     const isGoogle = currentProvider === 'google';
     const isOpenAI = currentProvider === 'openai';
     const isChiplingo = currentProvider === 'chiplingo';
-    let maxImages = model === 'wan2.6-image' ? 4 : 9;
+    let maxImages = 9;
     if (isGoogle) maxImages = 14;
     if (isOpenAI || isChiplingo) maxImages = 1;
     if (uploadedFiles.length >= maxImages) {
@@ -2245,7 +2165,7 @@
     const isGoogle = currentProvider === 'google';
     const isOpenAI = currentProvider === 'openai';
     const isChiplingo = currentProvider === 'chiplingo';
-    let maxImages = model === 'wan2.6-image' ? 4 : 9;
+    let maxImages = 9;
     if (isGoogle) maxImages = 14;
     if (isOpenAI || isChiplingo) maxImages = 1;  // gpt-image-1 edits 每次仅 1 张图
 
@@ -2325,10 +2245,6 @@
       showToast('Chiplingo API Key 或接口地址未配置，请先在「设置」中填写', 'error');
       return;
     }
-    if (!isGoogle && !isOpenAI && !isChiplingo && !_statusCache.wanxiang) {
-      showToast('万相 API Key 未配置，请先在「设置」中填写', 'error');
-      return;
-    }
 
     // Build options
     const model = document.getElementById('modelSelect').value;
@@ -2349,30 +2265,14 @@
     if (isGoogle) {
       // Google: 思考级别（3.1 Flash 支持 high）
       if (document.getElementById('thinkingCheck').checked) options.thinking_level = 'high';
-      // 反向提示词 Gemini 用语义化正向描述，这里不作特殊处理
-    } else if (isOpenAI || isChiplingo) {
-      // OpenAI / Chiplingo: 无思考模式；gpt-image-1 quality 可选 low/medium/high/auto
-      if (isOpenAI) options.quality = options.quality || 'auto';
-    } else {
-      if (document.getElementById('thinkingCheck').checked) options.thinking_mode = true;
-      const negPrompt = document.getElementById('negPromptInput').value.trim();
-      if (negPrompt) options.negative_prompt = negPrompt;
-
-      // wan2.6 specific
-      if (model === 'wan2.6-image') {
-        if (document.getElementById('interleaveCheck').checked) {
-          options.enable_interleave = true;
-          options.max_images = parseInt(document.getElementById('maxImagesInput').value) || 3;
-        }
-        options.prompt_extend = true;
-      }
+    } else if (isOpenAI) {
+      // gpt-image-1 quality 可选 low/medium/high/auto
+      options.quality = options.quality || 'auto';
     }
+    // Chiplingo：使用默认参数即可
 
     // Determine effective mode
-    let effectiveMode = currentMode;
-    if (!isGoogle && !isOpenAI && !isChiplingo && model === 'wan2.6-image' && document.getElementById('interleaveCheck').checked) {
-      effectiveMode = 'interleave';
-    }
+    const effectiveMode = currentMode;
 
     // Build form data
     const formData = new FormData();

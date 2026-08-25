@@ -26,7 +26,7 @@ if (-not (Test-Path (Join-Path $here 'node_modules\express'))) {
 }
 
 # --- Clean stale port marker ---
-$portFile = Join-Path $env:TEMP 'wanxiang_port.txt'
+$portFile = Join-Path $env:TEMP 'imagestudio_port.txt'
 Remove-Item $portFile -ErrorAction SilentlyContinue
 
 # --- Start node server.js fully hidden ---
@@ -52,7 +52,7 @@ $miExit = $menu.MenuItems.Add("Exit")
 
 # --- Actions ---
 $openBrowser = {
-    $pf = Join-Path $env:TEMP 'wanxiang_port.txt'
+    $pf = Join-Path $env:TEMP 'imagestudio_port.txt'
     $port = if (Test-Path $pf) { (Get-Content $pf -Raw).Trim() } else { '3000' }
     Start-Process "http://localhost:$port"
 }
@@ -70,7 +70,7 @@ $miExit.add_Click({
 
 # --- Background: wait for server ready, then open browser once ---
 $waiter = {
-    $pf = Join-Path $env:TEMP 'wanxiang_port.txt'
+    $pf = Join-Path $env:TEMP 'imagestudio_port.txt'
     for ($i = 0; $i -lt 30; $i++) {
         Start-Sleep -Seconds 1
         if (Test-Path $pf) {
@@ -84,11 +84,26 @@ $bg = [PowerShell]::Create()
 [void]$bg.AddScript($waiter)
 $bgHandle = $bg.BeginInvoke()
 
+# --- Watcher: node server exited (e.g. browser closed -> heartbeat shutdown)
+#     -> hide tray icon and exit this tray process too ---
+$watch = New-Object System.Windows.Forms.Timer
+$watch.Interval = 2000
+$watch.Add_Tick({
+    if ($script:proc -and $script:proc.HasExited) {
+        $watch.Stop()
+        $notify.Visible = $false
+        $notify.Dispose()
+        [System.Windows.Forms.Application]::Exit()
+    }
+})
+$watch.Start()
+
 # --- Message loop (blocks until Exit) ---
 try {
     $ctx = New-Object System.Windows.Forms.ApplicationContext
     [System.Windows.Forms.Application]::Run($ctx)
 } finally {
+    $watch.Stop()
     if ($script:proc -and -not $script:proc.HasExited) {
         Stop-Process -Id $script:proc.Id -Force -ErrorAction SilentlyContinue
     }
